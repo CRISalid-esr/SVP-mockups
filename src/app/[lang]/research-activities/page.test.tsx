@@ -41,7 +41,7 @@ describe('ResearchActivitiesPage', () => {
   it('affiche une carte par activité, avec son type et sa période', () => {
     render(<ResearchActivitiesPage />)
 
-    expect(cards()).toHaveLength(10)
+    expect(cards()).toHaveLength(12)
     const card = screen.getByRole('heading', { name: 'ANR DeepLearning4Science' }).closest('article') as HTMLElement
     expect(within(card).getByText('Projet')).toBeInTheDocument()
     expect(within(card).getByText(/janv\. 2023/)).toBeInTheDocument()
@@ -74,7 +74,7 @@ describe('ResearchActivitiesPage', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
 
     fireEvent.click(screen.getByRole('button', { name: /documents_page_reset_filters/, hidden: true }))
-    expect(cards()).toHaveLength(10)
+    expect(cards()).toHaveLength(12)
 
     fireEvent.click(screen.getByRole('button', { name: 'Année', hidden: true }))
     fireEvent.change(screen.getByLabelText('documents_page_year_from'), { target: { value: '2030' } })
@@ -126,6 +126,36 @@ describe('ResearchActivitiesPage', () => {
     expect(within(dialog).getByLabelText('Organisation')).toBeInTheDocument()
   })
 
+  it('décrit une responsabilité par une fonction et une structure', async () => {
+    render(<ResearchActivitiesPage />)
+    const dialog = openForm(/^Responsabilité/)
+
+    // La fonction choisie dans le référentiel complète la nature, l'échelle et la désignation.
+    fireEvent.change(within(dialog).getByLabelText('Fonction'), { target: { value: 'Président·e d’université' } })
+    expect(within(dialog).getByText('Direction ou gouvernance')).toBeInTheDocument()
+    expect(within(dialog).getAllByText('Établissement')).toHaveLength(2) // échelle et diffusion
+    expect(within(dialog).getByText('Élection')).toBeInTheDocument()
+
+    // L'intitulé se compose tant qu'il n'a pas été saisi.
+    fireEvent.change(within(dialog).getByLabelText('Structure ou instance'), { target: { value: 'Nantes Université' } })
+    expect(within(dialog).getByLabelText(/Intitulé/)).toHaveValue('Président·e d’université, Nantes Université')
+    fireEvent.change(within(dialog).getByLabelText(/Intitulé/), { target: { value: 'Présidente de Nantes Université' } })
+    // Une fonction hors référentiel reste possible et ne touche plus à l'intitulé saisi.
+    fireEvent.change(within(dialog).getByLabelText('Fonction'), { target: { value: 'Présidente' } })
+    expect(within(dialog).getByLabelText(/Intitulé/)).toHaveValue('Présidente de Nantes Université')
+
+    fireEvent.change(within(dialog).getByLabelText(/Début/), { target: { value: '2024-04-01' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ajouter l’activité' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    // La structure de la base est reliée, comme dans le graphe.
+    expect(localStorage.getItem('research-activities-v1')).toContain('"structureUid":"inst-nu"')
+    const card = screen.getByRole('heading', { name: 'Présidente de Nantes Université' }).closest('article') as HTMLElement
+    expect(within(card).getByText('Fonction')).toBeInTheDocument()
+    expect(within(card).getByText('Nantes Université')).toBeInTheDocument()
+    expect(within(card).queryByText('inst-nu')).not.toBeInTheDocument()
+  }, 20000)
+
   it('refuse une adresse qui n’est pas un lien web', () => {
     render(<ResearchActivitiesPage />)
     const dialog = openForm(/^Projet/)
@@ -161,15 +191,15 @@ describe('ResearchActivitiesPage', () => {
 
   it('propose les activités venues du graphe, à ajouter ou à écarter', () => {
     render(<ResearchActivitiesPage />)
-    const proposals = screen.getByRole('region', { name: '3 activités trouvées pour vous' })
+    const proposals = screen.getByRole('region', { name: '4 activités trouvées pour vous' })
 
     fireEvent.click(within(proposals).getByRole('button', { name: 'Ajouter : Thèse de Yanis Koné' }))
-    expect(cards()).toHaveLength(11)
+    expect(cards()).toHaveLength(13)
     const card = screen.getByRole('heading', { name: 'Thèse de Yanis Koné', level: 2 }).closest('article') as HTMLElement
     expect(within(card).getByText(/Source : theses.fr/)).toBeInTheDocument()
 
-    fireEvent.click(within(screen.getByRole('region', { name: '2 activités trouvées pour vous' })).getAllByRole('button', { name: 'Écarter' })[0])
-    expect(screen.getByRole('region', { name: '1 activité trouvée pour vous' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('region', { name: '3 activités trouvées pour vous' })).getAllByRole('button', { name: 'Écarter' })[0])
+    expect(screen.getByRole('region', { name: '2 activités trouvées pour vous' })).toBeInTheDocument()
     expect(localStorage.getItem('activity-proposals-v1')).toContain('graph-these-kone')
   })
 
@@ -183,6 +213,6 @@ describe('ResearchActivitiesPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(cards()).toHaveLength(9)
+    expect(cards()).toHaveLength(11)
   })
 })

@@ -101,7 +101,7 @@ export const INITIAL_ACTIVITIES: Activity[] = [
     title: 'Membre élu du conseil de laboratoire',
     startDate: '2021-01-01',
     description: 'Représentant des enseignants-chercheurs au conseil du LS2N : budget, recrutements, politique scientifique.',
-    specificData: { category: 'Direction ou gouvernance', role: 'Membre élu', scope: 'Laboratoire', body: 'Conseil de laboratoire du LS2N' },
+    specificData: { category: 'Conseil, commission ou groupe de travail', role: 'Membre élu·e d’un conseil', roleCode: 'MEMBRE-ELU', scope: 'Laboratoire', body: 'Conseil de laboratoire du LS2N', appointment: 'Élection' },
   },
   {
     id: '10',
@@ -111,6 +111,23 @@ export const INITIAL_ACTIVITIES: Activity[] = [
     endDate: '2025-06-20',
     description: 'Thèse de l’Université de Rennes sur l’apprentissage frugal pour l’imagerie satellite.',
     specificData: { category: 'Jury (thèse, HDR, recrutement)', role: 'Rapporteur', scope: 'National', body: 'Université de Rennes' },
+  },
+  {
+    id: '11',
+    type: 'responsabilite',
+    title: 'Référent science ouverte du LS2N',
+    startDate: '2022-09-01',
+    description: 'Relais de la politique de science ouverte de l’établissement : dépôt dans HAL, plans de gestion de données, formation des doctorants.',
+    specificData: { category: 'Mission ou fonction de référent', role: 'Référent·e science ouverte', roleCode: 'REF-SO', scope: 'Laboratoire', body: 'LS2N', structureUid: 'lab-ls2n', appointment: 'Nomination' },
+  },
+  {
+    id: '12',
+    type: 'responsabilite',
+    title: 'Membre du groupe de travail « Données de la recherche »',
+    startDate: '2023-03-01',
+    endDate: '2024-12-31',
+    description: 'Groupe chargé de préparer la politique de l’établissement sur les données de la recherche.',
+    specificData: { category: 'Conseil, commission ou groupe de travail', role: 'Membre d’un groupe de travail', roleCode: 'MEMBRE-GT', scope: 'Établissement', body: 'Nantes Université', structureUid: 'inst-nu', appointment: 'Volontariat' },
   },
 ]
 

@@ -35,6 +35,15 @@ export const GRAPH_PROPOSALS: Activity[] = [
     source: { label: 'theses.fr' },
   },
   {
+    id: 'graph-resp-alma',
+    type: 'responsabilite',
+    title: 'Responsable de l’équipe ALMA',
+    startDate: '2024-01-01',
+    description: 'Fonction indiquée dans l’organigramme du LS2N.',
+    specificData: { role: 'Responsable d’équipe', body: 'ALMA', category: 'Direction ou gouvernance', roleCode: 'RESP-EQUIPE', scope: 'Laboratoire', structureUid: 'team-alma' },
+    source: { label: 'organigramme de l’établissement' },
+  },
+  {
     id: 'graph-anr-graphedge',
     type: 'projet',
     title: 'ANR JCJC GRAPHEDGE',

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowBack, Close } from '@mui/icons-material'
 import {
+  Autocomplete,
   Box,
   Button,
   ButtonBase,
@@ -19,6 +20,15 @@ import {
 import { useTheme } from '@mui/material/styles'
 import { Activity, ActivityType, ActivityVisibility } from '@/types/Activity'
 import { ACTIVITY_TYPES, isPunctual } from './activityTypes'
+import {
+  APPOINTMENTS,
+  RESPONSIBILITY_CATEGORIES,
+  RESPONSIBILITY_ROLES,
+  STRUCTURE_OPTIONS,
+  composeTitle,
+  roleByLabel,
+  structureByLabel,
+} from '../responsibilityRoles'
 
 // ─── Champs propres à chaque type ──────────────────────────────────────────
 
@@ -28,6 +38,8 @@ interface SpecificField {
   placeholder?: string
   options?: { value: string; label?: string }[]
   type?: 'number'
+  /** Liste de suggestions regroupées ; une saisie libre reste possible. */
+  suggestions?: { label: string; group: string }[]
   /** Occupe toute la largeur. */
   wide?: boolean
   /** Aide sous le champ, éventuellement selon la valeur saisie. */
@@ -35,6 +47,15 @@ interface SpecificField {
 }
 
 const values = (...items: string[]) => items.map((value) => ({ value }))
+
+/** Autocomplete demande des options triées par groupe. */
+const byGroup = <T extends { group: string }>(items: T[]) => {
+  const order = [...new Set(items.map((item) => item.group))]
+  return [...items].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group))
+}
+
+const ROLE_SUGGESTIONS = RESPONSIBILITY_ROLES.map(({ label, family }) => ({ label, group: family }))
+const STRUCTURE_SUGGESTIONS = byGroup(STRUCTURE_OPTIONS.map(({ label, level }) => ({ label, group: level })))
 
 const VISIBILITY_HELP: Record<ActivityVisibility, string> = {
   private: 'Visible de vous seul·e : reprise dans votre CV, jamais sur une page publique.',
@@ -98,14 +119,24 @@ const SPECIFIC_FIELDS: Record<ActivityType, SpecificField[]> = {
   ],
   responsabilite: [
     {
-      key: 'category',
-      label: 'Nature',
-      options: values('Direction ou gouvernance', 'Instance d’évaluation (CNU, CoNRS, HCERES…)', 'Jury (thèse, HDR, recrutement)', 'Expertise de projets', 'Comité de programme ou organisation d’événement', 'Société savante ou réseau'),
+      key: 'role',
+      label: 'Fonction',
+      placeholder: 'Directrice d’unité, référent science ouverte, membre…',
+      suggestions: ROLE_SUGGESTIONS,
+      helper: 'Choisissez dans la liste ou saisissez votre fonction.',
       wide: true,
     },
-    { key: 'role', label: 'Rôle', placeholder: 'Membre, présidente, rapporteur…' },
+    {
+      key: 'body',
+      label: 'Structure ou instance',
+      placeholder: 'LS2N, conseil académique, groupe de travail…',
+      suggestions: STRUCTURE_SUGGESTIONS,
+      helper: 'Là où vous exercez cette responsabilité : une structure de la base ou un autre nom.',
+      wide: true,
+    },
+    { key: 'category', label: 'Nature', options: values(...RESPONSIBILITY_CATEGORIES), wide: true },
     { key: 'scope', label: 'Échelle', options: values('Laboratoire', 'Établissement', 'National', 'International') },
-    { key: 'body', label: 'Instance ou structure', placeholder: 'Conseil de laboratoire du LS2N', wide: true },
+    { key: 'appointment', label: 'Désignation', options: values(...APPOINTMENTS) },
   ],
   mediation: [
     { key: 'audience', label: 'Public cible', placeholder: 'Grand public, scolaires…' },
@@ -150,6 +181,33 @@ const ActivityDialog: React.FC<ActivityDialogProps> = ({ open, onClose, onSave, 
   const patch = (changes: Partial<Activity>) => setFormData((current) => ({ ...current, ...changes }))
   const setSpecific = (key: string, value: string) =>
     setFormData((current) => ({ ...current, specificData: { ...current.specificData, [key]: value } }))
+
+  // Fonction ou structure d'une responsabilité : complète la nature, l'échelle,
+  // la désignation et l'intitulé tant que la personne ne les a pas saisis.
+  const setResponsibility = (key: string, value: string) =>
+    setFormData((current) => {
+      const before: Record<string, string> = current.specificData ?? {}
+      if ((before[key] ?? '') === value) return current
+      const data: Record<string, string> = { ...before, [key]: value }
+      if (key === 'role') {
+        const role = roleByLabel(value)
+        data.roleCode = role?.code ?? ''
+        if (role) {
+          data.category = role.category
+          data.scope = role.scope ?? before.scope ?? ''
+          data.appointment = role.appointment ?? before.appointment ?? ''
+        }
+      } else {
+        const structure = structureByLabel(value)
+        data.structureUid = structure?.uid ?? ''
+        if (structure && !before.scope) data.scope = structure.scope
+      }
+      const previous = composeTitle(before.role, before.body)
+      const title = !current.title?.trim() || current.title === previous
+        ? composeTitle(data.role, data.body)
+        : current.title
+      return { ...current, title, specificData: data }
+    })
 
   // Changer de type garde ce qui est commun et retire ce qui lui était propre.
   const selectType = (type: ActivityType) => {
@@ -296,23 +354,44 @@ const ActivityDialog: React.FC<ActivityDialogProps> = ({ open, onClose, onSave, 
                 />
               )}
 
-              {SPECIFIC_FIELDS[formData.type as ActivityType].map((field) => (
-                <TextField
-                  key={field.key}
-                  select={Boolean(field.options)}
-                  type={field.type}
-                  label={field.label}
-                  placeholder={field.placeholder}
-                  value={formData.specificData?.[field.key] ?? ''}
-                  helperText={typeof field.helper === 'function' ? field.helper(formData.specificData?.[field.key] ?? '') : field.helper}
-                  onChange={(e) => setSpecific(field.key, e.target.value)}
-                  sx={field.wide ? { gridColumn: '1 / -1' } : undefined}
-                >
-                  {field.options?.map((option) => (
-                    <MenuItem key={option.value} value={option.value}>{option.label ?? option.value}</MenuItem>
-                  ))}
-                </TextField>
-              ))}
+              {SPECIFIC_FIELDS[formData.type as ActivityType].map((field) => {
+                const value = formData.specificData?.[field.key] ?? ''
+                const helperText = typeof field.helper === 'function' ? field.helper(value) : field.helper
+                const sx = field.wide ? { gridColumn: '1 / -1' } : undefined
+                if (field.suggestions) {
+                  return (
+                    <Autocomplete
+                      key={field.key}
+                      freeSolo
+                      options={field.suggestions.map((option) => option.label)}
+                      groupBy={(label) => field.suggestions?.find((option) => option.label === label)?.group ?? ''}
+                      inputValue={value}
+                      onInputChange={(_event, next) => setResponsibility(field.key, next)}
+                      renderInput={(params) => (
+                        <TextField {...params} label={field.label} placeholder={field.placeholder} helperText={helperText} />
+                      )}
+                      sx={sx}
+                    />
+                  )
+                }
+                return (
+                  <TextField
+                    key={field.key}
+                    select={Boolean(field.options)}
+                    type={field.type}
+                    label={field.label}
+                    placeholder={field.placeholder}
+                    value={value}
+                    helperText={helperText}
+                    onChange={(e) => setSpecific(field.key, e.target.value)}
+                    sx={sx}
+                  >
+                    {field.options?.map((option) => (
+                      <MenuItem key={option.value} value={option.value}>{option.label ?? option.value}</MenuItem>
+                    ))}
+                  </TextField>
+                )
+              })}
 
               <TextField
                 multiline

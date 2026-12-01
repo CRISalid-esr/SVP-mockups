@@ -19,6 +19,7 @@ import { ACTIVITY_TYPES, isPunctual } from './activityTypes'
 const DATA_LABELS: Record<string, string> = {
   budget: 'Budget',
   role: 'Rôle',
+  responsabilite_role: 'Fonction',
   student: 'Personne encadrée',
   thesisTitle: 'Sujet',
   currentPosition: 'Devenir',
@@ -26,7 +27,8 @@ const DATA_LABELS: Record<string, string> = {
   awardId: 'Référence',
   category: 'Nature',
   scope: 'Échelle',
-  body: 'Instance',
+  body: 'Structure ou instance',
+  appointment: 'Désignation',
   level: 'Niveau',
   percentage: 'Encadrement',
   number: 'N° de dépôt',
@@ -45,6 +47,20 @@ const DATA_LABELS: Record<string, string> = {
 /** Sur la carte, deux informations suffisent ; le reste s'ouvre avec Modifier. */
 const MAX_FACTS = 2
 
+/** Informations montrées en premier, quand l'ordre de saisie ne convient pas. */
+const FIRST_FACTS: Partial<Record<Activity['type'], string[]>> = {
+  responsabilite: ['role', 'body'],
+}
+
+/** Codes et identifiants : utiles au graphe, pas à la lecture. */
+const HIDDEN_FACTS = ['roleCode', 'structureUid']
+
+const factsOf = (activity: Activity) => {
+  const entries = Object.entries(activity.specificData ?? {}).filter(([key, value]) => value && !HIDDEN_FACTS.includes(key))
+  const first = (FIRST_FACTS[activity.type] ?? []).flatMap((key) => entries.filter(([k]) => k === key))
+  return [...first, ...entries.filter((entry) => !first.includes(entry))].slice(0, MAX_FACTS)
+}
+
 const formatDate = (date: string) =>
   new Date(date).toLocaleDateString('fr-FR', { year: 'numeric', month: 'short' })
 
@@ -58,7 +74,7 @@ const ActivityCard: React.FC<ActivityCardProps> = ({ activity, onEdit, onDelete 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const style = ACTIVITY_TYPES[activity.type]
   const Icon = style.icon
-  const facts = Object.entries(activity.specificData ?? {}).slice(0, MAX_FACTS)
+  const facts = factsOf(activity)
 
   return (
     <Card component='article' sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -139,7 +155,7 @@ const ActivityCard: React.FC<ActivityCardProps> = ({ activity, onEdit, onDelete 
           <Box component='dl' sx={{ m: 0, mt: 'auto', pt: 1, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 2 }}>
             {facts.map(([key, value]) => (
               <Box key={key} sx={{ minWidth: 0 }}>
-                <Typography component='dt' variant='body2' color='text.secondary'>{DATA_LABELS[key] ?? key}</Typography>
+                <Typography component='dt' variant='body2' color='text.secondary'>{DATA_LABELS[`${activity.type}_${key}`] ?? DATA_LABELS[key] ?? key}</Typography>
                 <Typography component='dd' variant='body1' sx={{ m: 0, fontWeight: 500, overflowWrap: 'anywhere' }}>
                   {String(value)}
                 </Typography>

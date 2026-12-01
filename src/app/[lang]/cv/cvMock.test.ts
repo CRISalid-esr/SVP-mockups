@@ -124,7 +124,7 @@ describe('son propre CV, alimenté par SoVisu+', () => {
     expect(cv.sections.grants?.every((e) => e.origin === 'activities')).toBe(true)
     expect(cv.sections.themes?.map((e) => e.title)).toEqual([DEMO_PROFILE.themes[0].label])
     // Les responsabilités viennent des activités, plus de la fiche de maquette.
-    expect(cv.sections.service?.map((e) => e.origin)).toEqual(['activities', 'activities'])
+    expect(cv.sections.service?.map((e) => e.origin)).toEqual(['activities', 'activities', 'activities', 'activities'])
     expect(cv.exclusions).toEqual(expect.arrayContaining([
       expect.objectContaining({ origin: 'activities', count: 1 }),
       expect.objectContaining({ origin: 'profile', count: 1 }),
