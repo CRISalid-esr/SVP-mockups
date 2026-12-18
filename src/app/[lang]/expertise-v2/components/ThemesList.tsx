@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { ReactNode, useMemo, useState } from 'react'
 import * as Lingui from '@lingui/core'
 import { Box, Button, Chip, Link, Tooltip, Typography } from '@mui/material'
 import { Add, AutoAwesome, CheckCircle } from '@mui/icons-material'
@@ -23,6 +23,8 @@ interface Props {
   onAdd: () => void
   /** Ouvre l'atelier « Proposer des thèmes d'après mes publications ». */
   onPropose: () => void
+  /** Commandes au bout de la barre de filtres : le choix Liste / Graphe. */
+  endActions?: ReactNode
 }
 
 /** Tri : thèmes validés d'abord (en cours puis par date de début décroissante), brouillons à la fin. */
@@ -135,7 +137,7 @@ const COLUMNS: MRT_ColumnDef<ResearchTheme>[] = [
   },
 ]
 
-export default function ThemesList({ profile, onEdit, onAdd, onPropose }: Props) {
+export default function ThemesList({ profile, onEdit, onAdd, onPropose, endActions }: Props) {
   const lang = Lingui.i18n.locale as ExtendedLanguageCode
   const [columnFilters, setColumnFilters] = useState<MRT_ColumnFiltersState>([])
   const [search, setSearch] = useState('')
@@ -198,6 +200,7 @@ export default function ThemesList({ profile, onEdit, onAdd, onPropose }: Props)
           onColumnFiltersChange={setColumnFilters}
           globalFilter={search}
           onGlobalFilterChange={setSearch}
+          endActions={endActions}
         />
       )}
     />

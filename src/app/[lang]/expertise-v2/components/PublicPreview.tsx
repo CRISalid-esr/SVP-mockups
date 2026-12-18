@@ -77,7 +77,7 @@ export default function PublicPreview({ profile, researcherName, affiliation }: 
 
         <Divider sx={{ my: 4 }} />
 
-        <Typography variant="h5" component="h3" sx={{ mb: 3 }}>Expertises</Typography>
+        <Typography variant="h5" component="h3" sx={{ mb: 3 }}>Thèmes de recherche</Typography>
         {shown.length === 0 ? (
           <Typography variant="body1" color="text.secondary">
             Aucun thème public validé : ce profil n’affiche rien sur le portail pour l’instant.

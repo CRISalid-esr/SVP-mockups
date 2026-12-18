@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { usePerspectiveUi } from '@/app/[lang]/components/Perspective/perspectiveUiStore'
 import ExpertiseV2Page from './page'
 
@@ -163,7 +163,7 @@ describe('ExpertiseV2Page', () => {
   it('décline l’aperçu public selon le public choisi', () => {
     render(<ExpertiseV2Page />)
 
-    fireEvent.click(screen.getByRole('tab', { name: /Aperçu public/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Expertises/ }))
     expect(screen.getByText('Méthodes participatives en géographie sociale')).toBeInTheDocument()
     expect(screen.queryByText('Habitat inclusif et politiques publiques')).not.toBeInTheDocument()
     expect(screen.getByText(/2 thèmes masqués/)).toBeInTheDocument()
@@ -178,7 +178,7 @@ describe('ExpertiseV2Page', () => {
   it('replie le détail des thèmes dans l’aperçu public', () => {
     render(<ExpertiseV2Page />)
 
-    fireEvent.click(screen.getByRole('tab', { name: /Aperçu public/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Expertises/ }))
     const article = screen.getByRole('heading', { name: 'Méthodes participatives en géographie sociale' }).parentElement as HTMLElement
     const details = within(article).getByRole('button', { name: 'Voir le détail' })
     expect(details).toHaveAttribute('aria-expanded', 'false')
@@ -366,5 +366,118 @@ describe('ExpertiseV2Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
     expect(screen.getByRole('button', { name: /Ajouter un thème/ })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Thèmes/ })).toBeInTheDocument()
+  })
+
+  it('présente le graphe comme une autre vue des thèmes de recherche', () => {
+    render(<ExpertiseV2Page />)
+
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
+    expect(screen.queryByTestId('journey-graph')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Graphe' }))
+    expect(screen.getByTestId('journey-graph')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Modifier le thème Habitat inclusif/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Liste' }))
+    expect(themeButton(/Modifier le thème Habitat inclusif/)).toBeInTheDocument()
+  })
+
+  const newProfile = () => {
+    render(<ExpertiseV2Page />)
+    fireEvent.click(screen.getByRole('button', { name: 'Plus d’actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Simuler un nouveau profil/ }))
+  }
+
+  it('accueille un profil vide avec des thèmes proposés, à accepter un par un', () => {
+    newProfile()
+
+    expect(screen.getByRole('heading', { name: 'Bonjour Jean, nous avons préparé votre profil.' })).toBeInTheDocument()
+    expect(screen.getByText('Thèmes proposés (5)')).toBeInTheDocument()
+    expect(screen.queryByText('Aucun thème pour l’instant')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accepter le thème Méthodes participatives en géographie sociale' }))
+    expect(screen.getByText('Thèmes proposés (4)')).toBeInTheDocument()
+    // Accepter valide le contenu, pas la diffusion publique
+    const row = themeRow(/Modifier le thème Méthodes participatives en géographie sociale/)
+    expect(within(row).getByText('Validé')).toBeInTheDocument()
+    expect(within(row).getByText('Établissement')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Écarter le thème Vieillissement et territoires ruraux' }))
+    expect(screen.getByText('Thèmes proposés (3)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Modifier le thème Vieillissement/ })).not.toBeInTheDocument()
+  })
+
+  it('accepte toutes les suggestions avec leurs liens, ou repart de zéro', () => {
+    newProfile()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tout accepter' }))
+    expect(screen.queryByText(/Thèmes proposés/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Modifier le thème/ })).toHaveLength(5)
+    // Le thème sans description reste un brouillon
+    expect(screen.getAllByText('Brouillon')).toHaveLength(1)
+    const stored = JSON.parse(localStorage.getItem('research-profile-v2-default') as string)
+    expect(stored.relations).toHaveLength(4)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Plus d’actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Simuler un nouveau profil/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Partir de zéro' }))
+    expect(screen.getByText('Aucun thème pour l’instant')).toBeInTheDocument()
+  })
+
+  it('regroupe deux thèmes proposés sur consigne et retouche une suggestion avant de l’accepter', async () => {
+    newProfile()
+
+    fireEvent.change(screen.getByLabelText(/affiner les thèmes proposés/), { target: { value: 'Regrouper les thèmes proches' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer la consigne' }))
+    expect(await screen.findByRole('heading', { name: 'Consigne appliquée' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByText('Thèmes proposés (4)')).toBeInTheDocument()
+    expect(screen.getByText('Regroupé')).toBeInTheDocument()
+    expect(screen.getByText(/Regroupe « Habitat inclusif et politiques publiques » et « Vieillissement et territoires ruraux »/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier le thème proposé Habitat inclusif, vieillissement et territoires' }))
+    fireEvent.click(screen.getByRole('button', { name: /Valider ce thème/ }))
+    expect(screen.getByText('Thèmes proposés (3)')).toBeInTheDocument()
+    expect(within(themeRow(/Modifier le thème Habitat inclusif, vieillissement et territoires/)).getByText('2012 → en cours')).toBeInTheDocument()
+  })
+
+  it('ouvre une suggestion dans un formulaire pré-rempli, champ par champ', async () => {
+    newProfile()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier le thème proposé Vieillissement et territoires ruraux' }))
+    const banner = screen.getByRole('region', { name: 'Formulaire pré-rempli' })
+    expect(within(banner).getByText(/7 à vérifier/)).toBeInTheDocument()
+
+    // Accepter un champ retire sa pastille ; le corriger aussi
+    fireEvent.click(screen.getByRole('button', { name: 'Accepter l’intitulé' }))
+    expect(within(banner).getByText(/6 à vérifier/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/^Début/), { target: { value: '2011' } })
+    expect(screen.queryByRole('button', { name: 'Accepter la période de travail' })).not.toBeInTheDocument()
+
+    // Régénérer propose une autre description, encore à accepter
+    const description = screen.getByLabelText('Description') as HTMLTextAreaElement
+    const before = description.value
+    fireEvent.click(screen.getByRole('button', { name: 'Régénérer la description' }))
+    await waitFor(() => expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).not.toBe(before), { timeout: 4000 })
+    expect(screen.getByRole('button', { name: 'Accepter la description' })).toBeInTheDocument()
+
+    // Les sections repliées portent la pastille et s'acceptent une fois ouvertes
+    openSection(/Mots-clés.*Suggéré/)
+    fireEvent.click(screen.getByRole('button', { name: 'Accepter Mots-clés' }))
+    expect(screen.queryByRole('button', { name: /Mots-clés.*Suggéré/ })).not.toBeInTheDocument()
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'Tout accepter' }))
+    expect(screen.queryByRole('region', { name: 'Formulaire pré-rempli' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Valider ce thème/ }))
+    expect(within(themeRow(/Modifier le thème Vieillissement et territoires ruraux/)).getByText('2011 → 2019')).toBeInTheDocument()
+  })
+
+  it('vide le formulaire pré-rempli pour partir de zéro', () => {
+    newProfile()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier le thème proposé Vieillissement et territoires ruraux' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Formulaire pré-rempli' })).getByRole('button', { name: 'Partir de zéro' }))
+    expect(screen.getByLabelText(/Intitulé du thème/)).toHaveValue('')
+    expect(screen.getByLabelText('Description')).toHaveValue('')
+    expect(screen.queryByText('Suggéré')).not.toBeInTheDocument()
   })
 })

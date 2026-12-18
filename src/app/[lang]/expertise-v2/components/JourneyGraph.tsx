@@ -212,9 +212,9 @@ export default function JourneyGraph({ profile, onChangeRelations, onChangePosit
   if (themes.length < 2) {
     return (
       <Box sx={{ p: 6, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 4 }}>
-        <Typography variant="h6" sx={{ mb: 1 }}>Pas encore de parcours à dessiner</Typography>
+        <Typography variant="h6" sx={{ mb: 1 }}>Pas encore de liens à dessiner</Typography>
         <Typography variant="body1" color="text.secondary">
-          Décrivez au moins deux thèmes dans l’onglet Thèmes pour pouvoir les relier.
+          Décrivez au moins deux thèmes pour pouvoir les relier.
         </Typography>
       </Box>
     )
@@ -224,7 +224,7 @@ export default function JourneyGraph({ profile, onChangeRelations, onChangePosit
     <Box
       sx={{
         position: 'relative',
-        height: { xs: 480, md: 'calc(100vh - 305px)' },
+        height: { xs: 480, md: 'calc(100vh - 365px)' },
         minHeight: 400,
         border: '1px solid',
         borderColor: 'divider',

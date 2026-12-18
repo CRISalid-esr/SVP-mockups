@@ -1,29 +1,32 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Card, Checkbox, Chip, Dialog, DialogActions,
+  Accordion, AccordionDetails, AccordionSummary, Alert, Avatar, Box, Button, Card, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, ListItemIcon, Menu, MenuItem,
   Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
 import {
-  AccountTree, ArrowBack, ArticleOutlined, CheckCircle, CheckCircleOutline, Close, ContentCopy, DeleteOutline,
+  AccountTree, ArrowBack, ArticleOutlined, AutoAwesome, CheckCircle, CheckCircleOutline, Close, ContentCopy, DeleteOutline,
   ExpandMore, MoreHoriz, SaveOutlined,
 } from '@mui/icons-material'
 import {
   AUDIENCES, CURRENT_YEAR, DESCRIPTION_MAX, ResearchTheme, ThemeRelation, VISIBILITY_CONFIG, Visibility,
-  formatPeriod, relationSentence, variantCount,
+  blankTheme, formatPeriod, relationSentence, variantCount,
 } from '../types'
 import KeywordPicker from './KeywordPicker'
 import RefsPicker from './RefsPicker'
 import AudienceVariantsEditor from './AudienceVariantsEditor'
 import StudiedPeriodPicker from './StudiedPeriodPicker'
 import PublicationPicker from './PublicationPicker'
+import { REGENERATE_DELAY, RegenerableField, regenerateField } from '../mockFieldLlm'
 import { PUBLICATIONS, coverageMap, halUrl, periodFromPublications, publicationById } from '../mockPublications'
 
 interface Props {
   theme: ResearchTheme
   isNew: boolean
+  /** Thème préparé par l'IA : ses champs remplis sont marqués « Suggéré » jusqu'à décision. */
+  suggested?: boolean
   allThemes: ResearchTheme[]
   relations: ThemeRelation[]
   onBack: () => void
@@ -39,11 +42,71 @@ const count = (n: number, one: string, many: string) => (n ? `${n} ${n > 1 ? man
 const preview = (labels: string[]) =>
   labels.length > 3 ? `${labels.slice(0, 3).join(', ')} +${labels.length - 3}` : labels.join(', ')
 
+/** Champs qu'une suggestion peut avoir remplis, chacun à accepter ou corriger. */
+type SuggestedField = 'label' | 'description' | 'period' | 'publications' | 'keywords' | 'studiedPeriods' | 'refs'
+
+const FIELD_OF: Partial<Record<keyof ResearchTheme, SuggestedField>> = {
+  label: 'label',
+  description: 'description',
+  yearFrom: 'period',
+  yearTo: 'period',
+  publicationIds: 'publications',
+  keywords: 'keywords',
+  studiedPeriods: 'studiedPeriods',
+  places: 'refs',
+  persons: 'refs',
+  organizations: 'refs',
+}
+
+function suggestedFields(theme: ResearchTheme): SuggestedField[] {
+  const filled: Record<SuggestedField, boolean> = {
+    label: Boolean(theme.label.trim()),
+    description: Boolean(theme.description.trim()),
+    period: theme.yearFrom != null,
+    publications: Boolean(theme.publicationIds?.length),
+    keywords: theme.keywords.length > 0,
+    studiedPeriods: theme.studiedPeriods.length > 0,
+    refs: theme.places.length + theme.persons.length + theme.organizations.length > 0,
+  }
+  return (Object.keys(filled) as SuggestedField[]).filter((field) => filled[field])
+}
+
+const SuggestedChip = () => <Chip size='small' color='warning' variant='outlined' label='Suggéré' />
+
+/** Sous un champ suggéré : la pastille et les décisions possibles. Corriger le champ vaut décision. */
+function SuggestedActions({ name, onAccept, onRegenerate, regenerating }: {
+  name: string
+  onAccept: () => void
+  onRegenerate?: () => void
+  regenerating?: boolean
+}) {
+  return (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1 }}>
+      <SuggestedChip />
+      <Button size='small' variant='contained' aria-label={`Accepter ${name}`} onClick={onAccept}>Accepter</Button>
+      {onRegenerate && (
+        <Button
+          size='small'
+          variant='outlined'
+          aria-label={`Régénérer ${name}`}
+          disabled={regenerating}
+          startIcon={regenerating ? <CircularProgress size={14} color='inherit' /> : undefined}
+          onClick={onRegenerate}
+        >
+          Régénérer
+        </Button>
+      )}
+    </Box>
+  )
+}
+
 /** Section repliée de l'enrichissement : son résumé dit ce qu'elle contient sans l'ouvrir. */
-function EnrichSection({ title, summary, hint, children }: {
+function EnrichSection({ title, summary, hint, onAcceptSuggestion, children }: {
   title: string
   summary: string | null
   hint?: string
+  /** Présent tant que le contenu de la section est une suggestion à accepter. */
+  onAcceptSuggestion?: () => void
   children: React.ReactNode
 }) {
   return (
@@ -60,10 +123,17 @@ function EnrichSection({ title, summary, hint, children }: {
           <Typography variant='body1' color='text.secondary' sx={{ minWidth: 0 }}>
             {summary ?? 'Facultatif'}
           </Typography>
+          {onAcceptSuggestion && <SuggestedChip />}
         </Box>
       </AccordionSummary>
       <AccordionDetails sx={{ px: 0, pt: 0, pb: 3 }}>
         {hint && <Typography variant='body1' color='text.secondary' sx={{ mb: 2 }}>{hint}</Typography>}
+        {onAcceptSuggestion && (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, mb: 2 }}>
+            <Typography variant='body2' color='text.secondary'>Proposé par l’assistant d’après vos publications.</Typography>
+            <Button size='small' variant='contained' aria-label={`Accepter ${title}`} onClick={onAcceptSuggestion}>Accepter</Button>
+          </Box>
+        )}
         {children}
       </AccordionDetails>
     </Accordion>
@@ -73,13 +143,36 @@ function EnrichSection({ title, summary, hint, children }: {
 const VISIBILITIES: Visibility[] = ['private', 'institution', 'public']
 
 export default function ThemeEditor({
-  theme, isNew, allThemes, relations, onBack, onSaveDraft, onValidate, onDelete, onOpenGraph,
+  theme, isNew, suggested = false, allThemes, relations, onBack, onSaveDraft, onValidate, onDelete, onOpenGraph,
 }: Props) {
   const [draft, setDraft] = useState<ResearchTheme>(theme)
   const [ongoing, setOngoing] = useState(theme.yearTo == null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [pubsOpen, setPubsOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+  // Champs suggérés encore sans décision.
+  const [pending, setPending] = useState<SuggestedField[]>(() => (suggested ? suggestedFields(theme) : []))
+  const [regenerating, setRegenerating] = useState<RegenerableField | null>(null)
+  const regenerateTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(regenerateTimer.current), [])
+
+  const isPending = (field: SuggestedField) => pending.includes(field)
+  const accept = (field: SuggestedField) => setPending((fields) => fields.filter((f) => f !== field))
+  const acceptor = (field: SuggestedField) => (isPending(field) ? () => accept(field) : undefined)
+
+  const regenerate = (field: RegenerableField) => {
+    setRegenerating(field)
+    regenerateTimer.current = setTimeout(() => {
+      setDraft((d) => ({ ...d, [field]: regenerateField(field, d, theme[field]) }))
+      setRegenerating(null)
+    }, REGENERATE_DELAY)
+  }
+
+  const startFromScratch = () => {
+    setDraft({ ...blankTheme(), id: theme.id })
+    setOngoing(true)
+    setPending([])
+  }
 
   const attachedPubs = useMemo(
     () => (draft.publicationIds ?? []).map(publicationById).filter((p): p is NonNullable<typeof p> => Boolean(p)).sort((a, b) => a.year - b.year),
@@ -97,7 +190,12 @@ export default function ThemeEditor({
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(theme), [draft, theme])
   const canSubmit = draft.label.trim().length > 0
 
-  const patch = (p: Partial<ResearchTheme>) => setDraft((d) => ({ ...d, ...p }))
+  const patch = (p: Partial<ResearchTheme>) => {
+    setDraft((d) => ({ ...d, ...p }))
+    // Corriger un champ suggéré, c'est déjà en décider.
+    const touched = (Object.keys(p) as (keyof ResearchTheme)[]).map((key) => FIELD_OF[key])
+    if (pending.some((field) => touched.includes(field))) setPending((fields) => fields.filter((f) => !touched.includes(f)))
+  }
 
   const parseYear = (v: string): number | null => {
     if (!v.trim()) return null
@@ -141,7 +239,9 @@ export default function ThemeEditor({
               {draft.label.trim() || (isNew ? 'Nouveau thème' : 'Thème sans titre')}
             </Typography>
             <Box sx={{ mt: 1.5 }}>
-              {theme.status === 'validated' ? (
+              {pending.length > 0 ? (
+                <SuggestedChip />
+              ) : theme.status === 'validated' && !suggested ? (
                 <Tooltip title={theme.lastValidated ? `Validé le ${theme.lastValidated}` : ''}>
                   <Chip size='small' color='success' icon={<CheckCircle sx={{ fontSize: 14 }} />} label='Validé' />
                 </Tooltip>
@@ -178,19 +278,49 @@ export default function ThemeEditor({
           </Alert>
         )}
 
+        {pending.length > 0 && (
+          <Box
+            component='section'
+            aria-label='Formulaire pré-rempli'
+            sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, p: 2.5, mb: 3, borderRadius: 4, border: '1px solid', borderColor: 'primary.main', bgcolor: 'navActive' }}
+          >
+            <Avatar sx={{ bgcolor: 'primary.main', width: 40, height: 40 }} aria-hidden>
+              <AutoAwesome fontSize='small' />
+            </Avatar>
+            <Box sx={{ flex: 1, minWidth: 240 }}>
+              <Typography variant='h6' component='h2'>Formulaire pré-rempli depuis vos publications</Typography>
+              <Typography variant='body1' color='text.secondary'>
+                {`Les champs marqués « Suggéré » viennent de l’assistant : acceptez-les ou corrigez-les. ${pending.length} à vérifier.`}
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button variant='contained' onClick={() => setPending([])}>Tout accepter</Button>
+              <Button variant='outlined' onClick={startFromScratch} sx={{ bgcolor: 'background.paper' }}>Partir de zéro</Button>
+            </Box>
+          </Box>
+        )}
+
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 320px' }, gap: 4, alignItems: 'start' }}>
           {/* ── L'essentiel ── */}
           <Box sx={{ minWidth: 0 }}>
             <Card sx={{ p: 3, display: 'grid', gap: 3 }}>
-              <TextField
-                fullWidth autoFocus={isNew} required
-                label='Intitulé du thème'
-                placeholder='Ex : Habitat inclusif et politiques publiques'
-                value={draft.label}
-                onChange={(e) => patch({ label: e.target.value })}
-              />
+              <Box>
+                <TextField
+                  fullWidth autoFocus={isNew && !suggested} required
+                  label='Intitulé du thème'
+                  placeholder='Ex : Habitat inclusif et politiques publiques'
+                  value={draft.label}
+                  disabled={regenerating === 'label'}
+                  onChange={(e) => patch({ label: e.target.value })}
+                />
+                {isPending('label') && (
+                  <SuggestedActions name='l’intitulé' onAccept={() => accept('label')} onRegenerate={() => regenerate('label')} regenerating={regenerating === 'label'} />
+                )}
+              </Box>
+              <Box>
               <TextField
                 fullWidth multiline minRows={4}
+                disabled={regenerating === 'description'}
                 label='Description'
                 placeholder='De quoi s’agit-il, et pourquoi est-ce important ? Pour un public non spécialiste.'
                 value={draft.description}
@@ -199,6 +329,10 @@ export default function ThemeEditor({
                 helperText={`${draft.description.length} / ${DESCRIPTION_MAX}`}
                 FormHelperTextProps={{ sx: { textAlign: 'right', mr: 0 } }}
               />
+                {isPending('description') && (
+                  <SuggestedActions name='la description' onAccept={() => accept('description')} onRegenerate={() => regenerate('description')} regenerating={regenerating === 'description'} />
+                )}
+              </Box>
               <Box>
                 <Typography variant='body1' fontWeight={600} sx={{ mb: 1.5 }}>Période de travail sur ce thème</Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
@@ -234,6 +368,7 @@ export default function ThemeEditor({
                     </Button>
                   )}
                 </Box>
+                {isPending('period') && <SuggestedActions name='la période de travail' onAccept={() => accept('period')} />}
               </Box>
             </Card>
 
@@ -244,6 +379,7 @@ export default function ThemeEditor({
                 <EnrichSection
                   title='Publications à l’appui'
                   summary={count(attachedPubs.length, 'publication', 'publications')}
+                  onAcceptSuggestion={acceptor('publications')}
                 >
                   {attachedPubs.map((p) => (
                     <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider' }}>
@@ -264,7 +400,7 @@ export default function ThemeEditor({
                   </Button>
                 </EnrichSection>
 
-                <EnrichSection title='Mots-clés' summary={draft.keywords.length ? preview(draft.keywords.map((k) => k.label)) : null}>
+                <EnrichSection title='Mots-clés' summary={draft.keywords.length ? preview(draft.keywords.map((k) => k.label)) : null} onAcceptSuggestion={acceptor('keywords')}>
                   <KeywordPicker value={draft.keywords} onChange={(keywords) => patch({ keywords })} />
                 </EnrichSection>
 
@@ -272,11 +408,12 @@ export default function ThemeEditor({
                   title='Période étudiée'
                   summary={draft.studiedPeriods.length ? preview(draft.studiedPeriods.map((s) => s.label)) : null}
                   hint='L’époque sur laquelle porte ce thème, si elle compte : le Néolithique, la Révolution française, les Trente Glorieuses…'
+                  onAcceptSuggestion={acceptor('studiedPeriods')}
                 >
                   <StudiedPeriodPicker value={draft.studiedPeriods} onChange={(studiedPeriods) => patch({ studiedPeriods })} />
                 </EnrichSection>
 
-                <EnrichSection title='Lieux, personnes et organisations' summary={refsSummary || null}>
+                <EnrichSection title='Lieux, personnes et organisations' summary={refsSummary || null} onAcceptSuggestion={acceptor('refs')}>
                   <RefsPicker
                     places={draft.places}
                     persons={draft.persons}
@@ -306,7 +443,7 @@ export default function ThemeEditor({
                     </Typography>
                   ) : (
                     <Button size='small' startIcon={<AccountTree />} onClick={onOpenGraph}>
-                      Ouvrir le graphe de parcours
+                      Voir le graphe des thèmes
                     </Button>
                   )}
                 </EnrichSection>

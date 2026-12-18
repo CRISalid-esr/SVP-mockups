@@ -203,7 +203,19 @@ export interface ResearchProfile {
   relations: ThemeRelation[]
   /** Positions manuelles des nœuds (mode « Libre » du graphe). */
   positions?: Record<string, { x: number; y: number }>
+  /**
+   * Thèmes proposés à l'accueil, encore à accepter ou écarter. Absent : jamais
+   * présentés (un profil vide les reçoit) ; vide : tous traités ou refusés.
+   */
+  suggestions?: ThemeSuggestion[]
   lastUpdated: string
+}
+
+/** Thème préparé par l'IA d'après les publications, en attente de décision. */
+export interface ThemeSuggestion {
+  theme: ResearchTheme
+  /** Intitulés des thèmes regroupés par une consigne. */
+  mergedFrom?: string[]
 }
 
 export const TEAL = BRAND
@@ -552,4 +564,103 @@ export const EMPTY_PROFILE: ResearchProfile = {
   themes: [],
   relations: [],
   lastUpdated: new Date().toISOString().split('T')[0],
+}
+
+// ─── Suggestions d'accueil ───────────────────────────────────────────────────
+// Un profil vide est accueilli par des thèmes préparés d'après les publications.
+// La maquette reprend ceux du profil de démonstration.
+
+const MERGE_SEPARATOR = '+'
+const MERGED_LABELS: Record<string, string> = {
+  [`t1${MERGE_SEPARATOR}t3`]: 'Habitat inclusif, vieillissement et territoires',
+}
+
+export function defaultSuggestions(): ThemeSuggestion[] {
+  return DEMO_PROFILE.themes.map((theme) => ({ theme }))
+}
+
+export function pendingSuggestions(profile: ResearchProfile): ThemeSuggestion[] {
+  return profile.suggestions ?? (profile.themes.length === 0 ? defaultSuggestions() : [])
+}
+
+/**
+ * Accepter une suggestion valide son contenu, pas sa diffusion : le thème reste
+ * limité à l'établissement tant que la personne n'a pas choisi de le rendre public.
+ */
+function acceptedTheme(theme: ResearchTheme): ResearchTheme {
+  return {
+    ...theme,
+    visibility: 'institution',
+    acceptsPress: false,
+    acceptsEvents: false,
+    status: theme.description.trim() ? 'validated' : 'draft',
+    lastValidated: theme.description.trim() ? new Date().toISOString().split('T')[0] : undefined,
+  }
+}
+
+/** Liens proposés entre les thèmes déjà acceptés ; un thème regroupé hérite de ceux de ses parties. */
+function withSuggestedRelations(themes: ResearchTheme[], relations: ThemeRelation[]): ThemeRelation[] {
+  const owner = new Map<string, string>()
+  themes.forEach((t) => t.id.split(MERGE_SEPARATOR).forEach((part) => owner.set(part, t.id)))
+  const next = [...relations]
+  DEMO_PROFILE.relations.forEach((r) => {
+    const source = owner.get(r.source)
+    const target = owner.get(r.target)
+    if (!source || !target || source === target) return
+    const linked = next.some((e) => (e.source === source && e.target === target) || (e.source === target && e.target === source))
+    if (!linked) next.push({ ...r, id: `s-${r.id}`, source, target })
+  })
+  return next
+}
+
+/** Accepte les suggestions désignées ; `edited` remplace le contenu de celle qui vient d'être retouchée. */
+export function acceptSuggestions(profile: ResearchProfile, ids: string[], edited?: ResearchTheme): ResearchProfile {
+  const pending = pendingSuggestions(profile)
+  const accepted = pending
+    .filter((s) => ids.includes(s.theme.id))
+    .map((s) => (edited && edited.id === s.theme.id ? edited : acceptedTheme(s.theme)))
+  const themes = [...profile.themes.filter((t) => !ids.includes(t.id)), ...accepted]
+  return {
+    ...profile,
+    themes,
+    relations: withSuggestedRelations(themes, profile.relations),
+    suggestions: pending.filter((s) => !ids.includes(s.theme.id)),
+  }
+}
+
+function union<T>(a: T[], b: T[], key: (item: T) => string): T[] {
+  return [...a, ...b.filter((item) => !a.some((existing) => key(existing) === key(item)))]
+}
+
+/**
+ * Consigne « regrouper les thèmes proches » : fusionne deux suggestions.
+ * Renvoie null s'il n'en reste pas deux à regrouper.
+ */
+export function mergeClosestSuggestions(suggestions: ThemeSuggestion[]): ThemeSuggestion[] | null {
+  const single = suggestions.filter((s) => !s.mergedFrom)
+  if (single.length < 2) return null
+  const preferred = ['t1', 't3'].map((id) => single.find((s) => s.theme.id === id))
+  const [first, second] = preferred[0] && preferred[1] ? [preferred[0], preferred[1]] : single
+  const a = first.theme
+  const b = second.theme
+  const id = `${a.id}${MERGE_SEPARATOR}${b.id}`
+  const merged: ThemeSuggestion = {
+    mergedFrom: [a.label, b.label],
+    theme: {
+      ...a,
+      id,
+      label: MERGED_LABELS[id] ?? `${a.label} · ${b.label}`,
+      description: [a.description, b.description].filter(Boolean).join('\n\n'),
+      yearFrom: a.yearFrom == null ? b.yearFrom : b.yearFrom == null ? a.yearFrom : Math.min(a.yearFrom, b.yearFrom),
+      yearTo: a.yearTo == null || b.yearTo == null ? null : Math.max(a.yearTo, b.yearTo),
+      studiedPeriods: union(a.studiedPeriods, b.studiedPeriods, (p) => p.label),
+      publicationIds: union(a.publicationIds ?? [], b.publicationIds ?? [], (p) => p),
+      keywords: union(a.keywords, b.keywords, (k) => k.label),
+      places: union(a.places, b.places, (r) => r.label),
+      persons: union(a.persons, b.persons, (r) => r.label),
+      organizations: union(a.organizations, b.organizations, (r) => r.label),
+      variants: {},
+    },
+  }
+  return suggestions.flatMap((s) => (s === first ? [merged] : s === second ? [] : [s]))
 }
