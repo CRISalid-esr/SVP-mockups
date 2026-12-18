@@ -150,6 +150,18 @@ Un profil sans thème n'arrive plus sur une page vide : « **Bonjour Jean, nous 
 
 Dans la maquette : menu ⋯ › *Simuler un nouveau profil* pour revoir cet accueil, *Réinitialiser la démo* pour retrouver les cinq thèmes.
 
+### 2.9 Piloter le profil depuis l'assistant de recherche ✅
+
+L'assistant de recherche (bouton en bas à droite) peut agir sur la page. Sur son propre profil, le chat s'ouvre à droite de l'écran, sans le masquer, avec la mention « Agit sur la page « Profil recherche » ». Les demandes faites dans le chat se répercutent aussitôt à l'écran.
+
+- **Accueil** : *Simuler un nouveau profil* ouvre le chat, où l'assistant présente les thèmes qu'il a préparés, en même temps qu'ils s'affichent sur la page. Le bouton **Affiner avec l'assistant** de l'accueil (2.8) l'ouvre aussi.
+- **Ce qu'on peut lui demander** : proposer d'autres thèmes d'après les publications non rattachées ; accepter (« accepte tout ») ou écarter des thèmes proposés ; regrouper (« regroupe le 1er et le 3e ») ; renommer ; dater le travail (« le thème sur les retraités s'est terminé en 2015 ») ; rédiger ou raccourcir une description ; proposer des mots-clés alignés sur RAMEAU, MeSH, Wikidata ou les domaines HAL, ou ajouter ceux qu'on cite ; changer la diffusion ; ouvrir un thème, afficher le graphe ou les expertises ; annuler sa dernière modification. Un thème se désigne par son rang, par son sujet, ou par « ce thème » quand sa fiche est ouverte.
+- **Ce qui se voit à l'écran** : les thèmes modifiés sont mis en évidence un instant ; un bandeau « L'assistant a modifié votre profil » propose **Annuler** ; une fiche ouverte se met à jour.
+- **Garde-fous** : l'assistant ne supprime jamais un thème du profil (il ouvre sa fiche, où se trouve le bouton *Supprimer*) ; il demande l'accord dans le chat, par **Appliquer / Ne pas appliquer**, avant de rendre un thème public et avant d'ajouter les mots-clés qu'il propose ; une demande que la page refuse (fin avant le début, par exemple) est expliquée dans le chat.
+- **Transparence** : chaque réponse montre ce que la page a transmis de l'écran et les actions appelées, avec leurs paramètres et leur résultat.
+
+Principe : l'assistant ne modifie rien lui-même. Il demande une action, et la page l'exécute avec les mêmes fonctions que ses boutons. L'écran reste donc utilisable sans le chat.
+
 Non repris des maquettes du graphiste à ce stade : le sommaire latéral de l'éditeur (« 2/7 champs requis »), la carte modifiée par l'agent (demande, aperçu, appliquer ou ignorer), la section « Mes domaines de recherche », la recherche de mots-clés dans plusieurs référentiels à la fois, la diffusion et les types de collaboration réglés pour tout le profil.
 
 ---
@@ -208,6 +220,7 @@ Le profil (`themes`, `relations`, `suggestions`, positions libres du graphe) est
 - Le référentiel de périodes nommées est une liste locale de ~40 entrées datées ; en production, PeriodO (perio.do) ou les autorités chronologiques RAMEAU.
 - La déclinaison par public est produite par des gabarits à partir de l'intitulé, de la description, des mots-clés, des lieux et de la période ; en production, un modèle de langage ferait ce travail.
 - Les thèmes proposés à l'accueil sont ceux du profil de démonstration ; en production, ils viendraient d'une analyse des publications de la personne. La **consigne** est simulée : quel que soit le texte saisi, deux thèmes proches sont regroupés (une ligne le dit à l'écran). **Régénérer** alterne entre la proposition d'origine et une formulation tirée des mots-clés, des lieux et des publications.
+- L'assistant de la page (2.9) ne fait appel à aucun modèle de langage : un interpréteur reconnaît une quinzaine de formulations et les traduit en actions sur la page. Ce qui n'est pas compris reçoit l'aide de la page. En production, un agent (crisalid-agents) recevrait le message et l'état de l'écran, et choisirait les mêmes actions ; la page les exécuterait de la même façon.
 - La vue laboratoire lit un jeu de membres fictifs ; en production, elle lirait les profils des membres de la structure dans le graphe de connaissance.
 - La validation d'un thème ne déclenche aucun envoi : en production, elle alimenterait le graphe de connaissance CRISalid, et la diffusion « public » exposerait le thème sur les portails d'expertise.
 
@@ -224,5 +237,6 @@ Le profil (`themes`, `relations`, `suggestions`, positions libres du graphe) est
 - ❓ Accepter une suggestion doit-il la rendre publique, comme dans les maquettes du graphiste, ou la laisser limitée à l'établissement (choix actuel, pour que l'IA ne décide pas de la diffusion) ?
 - ❓ Diffusion et types de collaboration : par thème (choix actuel) ou pour tout le profil, avec quatre types (académique, partenariat public-privé, presse, médiation), comme dans les maquettes du graphiste ? Et quels niveaux : privé / établissement / public, ou accès restreint / accès interne / public ?
 - ❓ Le graphe doit-il aussi être proposé par l'IA puis validé (« Carte générée à partir de vos publications »), et modifiable par une consigne à l'agent ?
+- ❓ Que peut faire l'assistant sans accord explicite ? Choix actuel : il agit directement sur les thèmes proposés et sur le contenu des thèmes (annulable), demande l'accord pour la diffusion publique et pour ses propres mots-clés, ne supprime jamais.
 - ✅ Carte des terrains du laboratoire livrée en première version (clic sur un lieu → membres concernés).
 - 🟡 Pistes pour la carte : choroplèthe par département quand les terrains sont des zones, carte équivalente dans le profil chercheur (ses propres terrains), filtre inverse (clic sur un terrain → filtrer la frise des sujets).
