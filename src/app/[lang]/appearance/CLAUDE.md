@@ -1,0 +1,7 @@
+# Apparence de l’établissement — notes de maquette
+
+## Refonte du design (branche `refonte-design`)
+
+Sur cette branche, ce qui suit remplace ce qui est décrit plus haut.
+
+- **Apparence de l’établissement (`appearance/`, menu du compte) :** une seule couleur choisie (sélecteur, code, suggestions, ou couleurs extraites d’un logo, lu dans le navigateur) génère tout le thème avec `@material/material-color-utilities` (espace HCT, comme Material Theme Builder) : `theme/brand.ts` (`generateBrand`), puis `buildPalettes` / `buildThemes`. La couleur est gardée telle quelle si elle est lisible sur blanc (4,5:1), sinon ajustée, et l’écran le signale. `ThemeContext` la conserve en localStorage `svp-brand-color-v1` et pose `--svp-brand`, `--svp-brand-tint`, `--svp-brand-strong` sur :root. Les anciens écrans (Expertises v1, Profil de recherche, Compléter dans HAL) utilisent `BRAND`, `BRAND_TINT`, `brandMix()`, `withAlpha()` au lieu de `#006A61` ; Leaflet passe par `resolveColor()`. Graphiques : `chartColorsFor(seed, mode)` dérive de la couleur la 1re série, le rang et l’intensité, et choisit les autres séries dans la palette validée (plus une réserve) pour que chaque voisine se distingue (mêmes seuils que le validateur dataviz) : six séries au moins, sept le plus souvent. Restent fixes : statuts, accès ouvert, activités, équipes. « Exporter la configuration » télécharge un `colors.ts` pour `configs/custom/`. Jest transpile ce paquet ESM (`transformIgnorePatterns` dans `jest.config.ts`). Tests : `theme/brand.test.ts`, `appearance/page.test.tsx`.

@@ -1,0 +1,8 @@
+# Activités de recherche — notes de maquette
+
+## Refonte du design (branche `refonte-design`)
+
+Sur cette branche, ce qui suit remplace ce qui est décrit plus haut.
+
+- **Activités de recherche :** cartes colorées à bandeau, une teinte par type dans `components/activityTypes.ts` (contrastes vérifiés par test), barre `ListFilterBar`, actions dans un menu ⋯, deux informations par carte.
+- **Responsabilités (type d’activité `responsabilite`) :** modélisées d’après l’issue CERIF-Core n° 40 : une fonction (libellé + code), une structure ou instance, une période propre, distincte de l’appartenance (Parcours) et de l’emploi. `research-activities/responsibilityRoles.ts` porte le référentiel de fonctions de maquette (direction, gouvernance, référents, conseils et groupes, jurys ; codes provisoires) et les structures de la base. Dans le formulaire, « Fonction » et « Structure ou instance » sont des listes à saisie libre ; une fonction du référentiel remplit nature, échelle et désignation, et l’intitulé se compose tant qu’il n’a pas été saisi. `specificData` : `role`, `roleCode`, `body`, `structureUid`, `category`, `scope`, `appointment` (codes masqués sur les cartes). Proposition du graphe « Responsable de l’équipe ALMA » (organigramme). **Sur la fiche d’une structure**, onglet « Responsabilités » (`research-structures/[uid]/components/ResponsibilitiesTab.tsx`, affiché s’il y en a) : en cours puis passées, direction d’abord, avec la source (RNSR, organigramme, déclarée par la personne). Données de `structureResponsibilities.ts` (cohérentes avec `cvMock.ts`), plus les responsabilités non privées que la personne connectée a rattachées à cette structure dans ses activités (`structureUid`).
