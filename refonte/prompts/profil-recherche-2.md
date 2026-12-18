@@ -31,13 +31,19 @@ Ce qui apparaît :
 - une **déclinaison par public** (chercheurs, entreprises et collectivités, journalistes, grand public) générée automatiquement, retouchable ;
 - un **aperçu public** qui montre exactement ce que verra le portail, pour chaque public.
 
+**Mise à jour de décembre 2026, d'après les maquettes du graphiste** (Figma, page « maquette v2 ») :
+- la rubrique a de nouveau **deux onglets**, *Thèmes de recherche* et *Expertises*. Le thème reste le seul objet saisi : l'onglet Expertises est l'ancien aperçu public, pas un second jeu de fiches ;
+- le **graphe** n'est plus un onglet : c'est une autre présentation des thèmes, par une bascule *Liste / Graphe* ;
+- un profil vide est **accueilli par des thèmes proposés par IA**, à accepter, modifier ou écarter (2.8) ;
+- modifier une proposition ouvre un **formulaire pré-rempli**, à vérifier champ par champ (2.8).
+
 ---
 
 ## 2. Les écrans
 
-### 2.1 Thèmes — liste pleine largeur ✅
+### 2.1 Thèmes de recherche — liste pleine largeur ✅
 
-Point d'entrée de la rubrique. Chaque thème occupe une ligne : intitulé, description (deux lignes), trois premiers mots-clés (+N), nombre de publications à l'appui, **période de travail** sous forme de texte (« 2017 → en cours ») et de **mini-frise** alignée sur l'étendue globale du profil, **période étudiée** (« Porte sur : Trente Glorieuses 1945 – 1975 ») quand elle existe, chip de **diffusion**, icônes de sollicitation (presse, événements), chip de **statut**.
+Premier onglet et point d'entrée de la rubrique. Au bout de la barre de filtres (diffusion, statut, recherche), une bascule **Liste / Graphe** présente les mêmes thèmes en tableau ou avec leurs liens (2.3). Chaque thème occupe une ligne : intitulé, description (deux lignes), trois premiers mots-clés (+N), nombre de publications à l'appui, **période de travail** sous forme de texte (« 2017 → en cours ») et de **mini-frise** alignée sur l'étendue globale du profil, **période étudiée** (« Porte sur : Trente Glorieuses 1945 – 1975 ») quand elle existe, chip de **diffusion**, icônes de sollicitation (presse, événements), chip de **statut**.
 
 - Tri : thèmes validés d'abord (en cours puis par date de début décroissante), brouillons en fin de liste.
 - Bandeau orange quand un brouillon existe : « Tant qu'il n'est pas validé, il n'apparaît ni dans le graphe de connaissance ni sur les portails » + bouton *Reprendre la saisie*.
@@ -65,14 +71,14 @@ Pas de modale : l'éditeur remplace la liste, avec un fil d'Ariane (*Profil de r
 **Colonne latérale**
 - **Diffusion de ce thème** : trois cartes-radio (Privé / Limité à l'établissement / Public) avec une phrase expliquant qui voit quoi.
 - **Sollicitations sur ce thème** : deux interrupteurs (journalistes, événements grand public), actifs seulement si le thème est public.
-- **Relié dans votre parcours** : phrases des relations existantes + bouton *Ouvrir le graphe de parcours*.
+- **Relié dans votre parcours** : phrases des relations existantes + bouton *Voir le graphe des thèmes*.
 - Suppression du thème (avec confirmation).
 
 **Barre d'actions fixe** : date de dernière validation, indicateur de modifications, *Annuler*, **Enregistrer le brouillon**, **Valider ce thème**.
 
-### 2.3 Graphe de parcours ✅
+### 2.3 Graphe des thèmes ✅
 
-Même objectif que la vue Relations de la v1 (qualifier les liens entre thèmes), réduit à l'essentiel (la frise a été retirée, jugée peu lisible) :
+Vue *Graphe* de l'onglet Thèmes de recherche (c'était un onglet à part jusqu'en décembre 2026). Même objectif que la vue Relations de la v1 (qualifier les liens entre thèmes), réduit à l'essentiel (la frise a été retirée, jugée peu lisible) :
 - **Canevas** pleine largeur (React Flow). Les thèmes se placent du plus ancien au plus récent ; on peut les déplacer, les positions sont mémorisées et *Réorganiser* revient à la disposition automatique.
 - Chaque thème n'affiche que son intitulé et sa période.
 - Deux façons de relier : tirer un trait d'un thème à l'autre (poignées au survol), ou cliquer sur un thème puis choisir *Relier à un autre thème*.
@@ -80,9 +86,9 @@ Même objectif que la vue Relations de la v1 (qualifier les liens entre thèmes)
 - Les modifications s'enregistrent au fil de l'eau, sans bouton.
 - Une relation non qualifiée porte la mention *À qualifier*.
 
-### 2.4 Aperçu public ✅
+### 2.4 Expertises (ancien aperçu public) ✅
 
-Rendu « tel quel sur le portail » : en-tête du chercheur (nom, affiliation, badges *Accepte les sollicitations presse* / *Intervient en événements grand public* si au moins un thème public le permet), section **Expertises** (uniquement les thèmes **publics et validés**, avec période, description, mots-clés, repères structurés, sollicitations), section **Parcours** (phrases des relations dont les deux thèmes sont publics).
+Second onglet, avec le nombre de thèmes publics. Rendu « tel quel sur le portail » : en-tête du chercheur (nom, affiliation, badges *Accepte les sollicitations presse* / *Intervient en événements grand public* si au moins un thème public le permet), section **Thèmes de recherche** (uniquement les thèmes **publics et validés**, avec période, description, mots-clés, repères structurés, sollicitations), section **Parcours** (phrases des relations dont les deux thèmes sont publics).
 
 **Voir le portail comme : Description générale / Chercheurs / Partenaires / Presse / Grand public** ✅ — le texte de chaque thème bascule sur sa déclinaison (mention « Version adaptée aux journalistes » ou « Description générale (pas de déclinaison pour ce public) »). En vue Presse, les thèmes qui acceptent les sollicitations presse remontent en tête ; en vue Grand public, ceux qui acceptent les événements. Le bandeau indique combien de thèmes n'ont pas de déclinaison pour le public choisi.
 
@@ -125,6 +131,27 @@ Quand on consulte le profil de recherche d'une autre personne, on voit ses thèm
 - **Copier dans mon profil** (bouton par thème) ouvre un dialogue : intitulé retouchable, **mots-clés repris** (tous par défaut, chacun retirable, « Tout reprendre »), cases à cocher *Terrains, personnes et organisations* (cochée) et *Périodes étudiées* (cochée), *Description* (décochée : elle est rédigée à la première personne par l'autre chercheur·e). Encart : ne sont **pas repris** la période de travail, les publications, la diffusion, les sollicitations et les déclinaisons par public, propres à l'autre personne.
 - **« Copier et modifier »** enregistre aussitôt la copie **en brouillon** dans son profil et ouvre l'éditeur, avec un bandeau de provenance (« Copié le … depuis le thème « … » de … »). Dans la liste, la ligne porte « Copié de … » ; dans le profil du collègue, le thème porte « Copié le … » et le bouton devient « Copier à nouveau ». Le thème d'origine n'est jamais modifié.
 
+### 2.8 Accueil d'un nouveau profil — thèmes proposés par IA ✅
+
+Un profil sans thème n'arrive plus sur une page vide : « **Bonjour Jean, nous avons préparé votre profil.** » Les publications ont été analysées pour proposer des thèmes, avec leur période, leurs mots-clés et les liens entre eux. Le texte dit que ces suggestions sont générées par IA et qu'il reste à en décider.
+
+- **Thèmes proposés (N)** : une ligne par thème (intitulé, pastille *Suggéré*, période, nombre de publications liées et de mots-clés) avec trois actions : **Accepter**, **Modifier**, **Écarter**.
+- **Accepter** ajoute le thème au profil, validé, avec les liens proposés vers les thèmes déjà acceptés. Accepter valide le contenu, pas la diffusion : le thème reste *limité à l'établissement* tant que la personne n'a pas choisi de le rendre public. Un thème proposé sans description arrive en brouillon.
+- **Affiner par une consigne** : un champ « Vous souhaitez affiner les thèmes proposés ? » (ex. *Regrouper les thèmes proches*) et *Appliquer la consigne*. Le panneau passe à « Consigne appliquée », le thème obtenu porte la pastille *Regroupé* et rappelle les deux thèmes qu'il réunit.
+- **Tout accepter** et **Partir de zéro** (qui mène à l'état vide classique : proposer des thèmes d'après ses publications, ou en ajouter un).
+- Les thèmes déjà acceptés s'affichent en liste sous le panneau, qui reste tant qu'il y a des propositions à traiter.
+
+**Formulaire pré-rempli.** *Modifier* ouvre l'éditeur (2.2) sur la proposition :
+- un bandeau « Formulaire pré-rempli depuis vos publications » donne le nombre de champs à vérifier, avec *Tout accepter* et *Partir de zéro* (vide le formulaire) ;
+- chaque champ rempli porte la pastille **Suggéré** : intitulé, description, période de travail, et, sur la ligne des sections repliées, publications, mots-clés, période étudiée, lieux / personnes / organisations ;
+- **Accepter** retire la pastille du champ ; corriger un champ vaut décision, sans clic supplémentaire ;
+- **Régénérer** propose une autre formulation de l'intitulé ou de la description ;
+- valider le thème vaut acceptation de l'ensemble. Le thème n'entre au profil qu'à l'enregistrement.
+
+Dans la maquette : menu ⋯ › *Simuler un nouveau profil* pour revoir cet accueil, *Réinitialiser la démo* pour retrouver les cinq thèmes.
+
+Non repris des maquettes du graphiste à ce stade : le sommaire latéral de l'éditeur (« 2/7 champs requis »), la carte modifiée par l'agent (demande, aperçu, appliquer ou ignorer), la section « Mes domaines de recherche », la recherche de mots-clés dans plusieurs référentiels à la fois, la diffusion et les types de collaboration réglés pour tout le profil.
+
 ---
 
 ## 3. Modèle de données
@@ -161,7 +188,16 @@ interface ThemeRelation {
 }
 ```
 
-Le profil (`themes`, `relations`, positions libres du graphe) est persisté en localStorage sous `research-profile-v2-default` : uniquement le profil connecté, les autres perspectives étant en lecture seule. Ce profil est pré-rempli avec cinq thèmes de géographie sociale (2009 → aujourd'hui) et quatre relations.
+```ts
+// Thème préparé par l'IA, en attente de décision
+interface ThemeSuggestion {
+  theme: ResearchTheme
+  mergedFrom?: string[]          // intitulés des thèmes regroupés par une consigne
+}
+// ResearchProfile.suggestions : absent = jamais présentées (un profil vide les reçoit) ; vide = toutes traitées ou refusées
+```
+
+Le profil (`themes`, `relations`, `suggestions`, positions libres du graphe) est persisté en localStorage sous `research-profile-v2-default` : uniquement le profil connecté, les autres perspectives étant en lecture seule. Ce profil est pré-rempli avec cinq thèmes de géographie sociale (2009 → aujourd'hui) et quatre relations.
 
 ---
 
@@ -171,6 +207,7 @@ Le profil (`themes`, `relations`, positions libres du graphe) est persisté en l
 - Le corpus de publications est local (28 publications fictives, `mockPublications.ts`) ; en production, ce serait la liste des publications de la perspective connectée telle que SoVisu+ l'affiche. Le regroupement en thèmes est déterministe (chaque publication porte un sujet caché) ; en production, un modèle de langage regrouperait les publications, proposerait intitulés, descriptions et mots-clés, et repérerait les périodes étudiées dans les titres et résumés. Les « Suggérés d'après vos publications HAL » du sélecteur de mots-clés restent des propositions fixes.
 - Le référentiel de périodes nommées est une liste locale de ~40 entrées datées ; en production, PeriodO (perio.do) ou les autorités chronologiques RAMEAU.
 - La déclinaison par public est produite par des gabarits à partir de l'intitulé, de la description, des mots-clés, des lieux et de la période ; en production, un modèle de langage ferait ce travail.
+- Les thèmes proposés à l'accueil sont ceux du profil de démonstration ; en production, ils viendraient d'une analyse des publications de la personne. La **consigne** est simulée : quel que soit le texte saisi, deux thèmes proches sont regroupés (une ligne le dit à l'écran). **Régénérer** alterne entre la proposition d'origine et une formulation tirée des mots-clés, des lieux et des publications.
 - La vue laboratoire lit un jeu de membres fictifs ; en production, elle lirait les profils des membres de la structure dans le graphe de connaissance.
 - La validation d'un thème ne déclenche aucun envoi : en production, elle alimenterait le graphe de connaissance CRISalid, et la diffusion « public » exposerait le thème sur les portails d'expertise.
 
@@ -184,5 +221,8 @@ Le profil (`themes`, `relations`, positions libres du graphe) est persisté en l
 - ❓ Génération depuis les publications : ergonomie v1 (sélection dans la liste des publications via la colonne « Expertises », puis génération dans la rubrique) ou v2 (atelier en deux étapes dans la rubrique, publications déjà rattachées signalées, rattachement aux thèmes existants) ? Choix à faire entre les deux propositions.
 - ❓ La diffusion « limité à l'établissement » doit-elle être le défaut d'un nouveau thème (choix actuel) ou « privé » ?
 - ❓ La déclinaison par public doit-elle être validée séparément du thème, ou la validation du thème vaut-elle pour ses déclinaisons (choix actuel) ?
+- ❓ Accepter une suggestion doit-il la rendre publique, comme dans les maquettes du graphiste, ou la laisser limitée à l'établissement (choix actuel, pour que l'IA ne décide pas de la diffusion) ?
+- ❓ Diffusion et types de collaboration : par thème (choix actuel) ou pour tout le profil, avec quatre types (académique, partenariat public-privé, presse, médiation), comme dans les maquettes du graphiste ? Et quels niveaux : privé / établissement / public, ou accès restreint / accès interne / public ?
+- ❓ Le graphe doit-il aussi être proposé par l'IA puis validé (« Carte générée à partir de vos publications »), et modifiable par une consigne à l'agent ?
 - ✅ Carte des terrains du laboratoire livrée en première version (clic sur un lieu → membres concernés).
 - 🟡 Pistes pour la carte : choroplèthe par département quand les terrains sont des zones, carte équivalente dans le profil chercheur (ses propres terrains), filtre inverse (clic sur un terrain → filtrer la frise des sujets).
