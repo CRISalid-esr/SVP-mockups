@@ -26,7 +26,9 @@ import ThemeProposalsWorkshop, { WorkshopResult } from './components/ThemePropos
 import LabView from './components/Lab/LabView'
 import MemberProfileView from './components/MemberProfile/MemberProfileView'
 import { LAB_INFO, LabMember, memberForPerson } from './components/Lab/labMock'
+import { usePageAgent } from '@/app/[lang]/components/ChatWidget/pageAgent'
 import { loadProfile, resetProfile, saveProfile } from './storage'
+import { ProfileScreen, ProfileToolResult, createProfileAgent, profileGreeting } from './profileAgent'
 import {
   EMPTY_PROFILE, ResearchProfile, ResearchTheme, ThemeRelation, acceptSuggestions, blankTheme,
   mergeClosestSuggestions, pendingSuggestions,
@@ -75,6 +77,15 @@ export default function ExpertiseV2Page() {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   /** Membre ouvert depuis la vue laboratoire, en lecture seule. */
   const [labMember, setLabMember] = useState<LabMember | null>(null)
+  /** Thèmes que l'assistant vient de modifier, mis en évidence un instant. */
+  const [flashIds, setFlashIds] = useState<string[]>([])
+  /** La notification en cours propose d'annuler la modification de l'assistant. */
+  const [undoable, setUndoable] = useState(false)
+  /** Change quand l'assistant modifie la fiche ouverte : l'éditeur repart de la nouvelle version. */
+  const [editorKey, setEditorKey] = useState(0)
+  const registerAgent = usePageAgent((state) => state.register)
+  const announce = usePageAgent((state) => state.announce)
+  const setAssistantOpen = usePageAgent((state) => state.setOpen)
 
   // Copie en attente : l'éditeur ne s'ouvre qu'une fois revenu dans son propre espace.
   const pendingEdit = useRef<ResearchTheme | null>(null)
@@ -109,8 +120,20 @@ export default function ExpertiseV2Page() {
 
   const commit = useCallback((next: ResearchProfile) => setProfile(saveProfile(next)), [])
 
+  // L'assistant lit et modifie le profil entre deux rendus : il passe par ces références.
+  const profileRef = useRef(profile)
+  profileRef.current = profile
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  /** Versions du profil avant chaque modification de l'assistant, pour « Annuler ». */
+  const undoStack = useRef<ResearchProfile[]>([])
+  const greeted = useRef(false)
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(flashTimer.current), [])
+
   // Thèmes préparés par l'IA, encore à accepter. Les figer avec le profil évite
   // qu'ils disparaissent dès qu'un premier thème est ajouté autrement.
+  const firstName = ownName.trim().split(/\s+/)[0]
   const suggestions = pendingSuggestions(profile)
   const current: ResearchProfile = { ...profile, suggestions }
 
@@ -143,12 +166,118 @@ export default function ExpertiseV2Page() {
 
   /** Démo : repartir d'un profil vide pour revoir l'accueil et ses suggestions. */
   const simulateNewProfile = () => {
-    commit({ ...EMPTY_PROFILE })
+    const empty = { ...EMPTY_PROFILE }
+    commit(empty)
     setEditing(null)
     setWorkshopOpen(false)
     setTab('themes')
     setView('list')
+    // Les thèmes proposés sont aussi présentés par l'assistant, qui s'ouvre à côté de la page.
+    undoStack.current = []
+    greeted.current = true
+    announce(profileGreeting(firstName, empty))
   }
+
+  const openAssistant = () => {
+    if (greeted.current) { setAssistantOpen(true); return }
+    greeted.current = true
+    announce(profileGreeting(firstName, current))
+  }
+
+  // ─── Actions demandées par l'assistant ─────────────────────────────────────
+
+  /** Thème du profil ou suggestion, tel qu'il est maintenant. */
+  const findAny = (p: ResearchProfile, id: string): { theme: ResearchTheme; suggested: boolean } | null => {
+    const theme = p.themes.find((t) => t.id === id)
+    if (theme) return { theme, suggested: false }
+    const suggestion = pendingSuggestions(p).find((s) => s.theme.id === id)
+    return suggestion ? { theme: suggestion.theme, suggested: true } : null
+  }
+
+  const showList = (target: 'list' | 'graph' | 'expertises' = 'list') => {
+    setEditing(null)
+    setWorkshopOpen(false)
+    setLabMember(null)
+    setTab(target === 'expertises' ? 'expertises' : 'themes')
+    if (target !== 'expertises') setView(target)
+  }
+
+  /** La fiche ouverte suit les modifications de l'assistant ; elle se ferme si le thème a disparu. */
+  const syncEditor = (p: ResearchProfile) => {
+    const open = editingRef.current
+    if (!open) return
+    const found = findAny(p, open.theme.id)
+    if (!found) { setEditing(null); return }
+    setEditing({ theme: found.theme, isNew: open.isNew, suggested: open.suggested })
+    setEditorKey((k) => k + 1)
+  }
+
+  const applyAgentResult = (result: ProfileToolResult) => {
+    const before = profileRef.current
+    const changedProfile = result.profile !== before
+    if (changedProfile) {
+      undoStack.current = [...undoStack.current.slice(-9), before]
+      const saved = saveProfile(result.profile)
+      profileRef.current = saved
+      setProfile(saved)
+      setSnackbar('L’assistant a modifié votre profil')
+      setUndoable(true)
+    }
+    clearTimeout(flashTimer.current)
+    setFlashIds(result.changed)
+    flashTimer.current = setTimeout(() => setFlashIds([]), 2600)
+
+    const focus = result.focus
+    const open = editingRef.current
+    if (focus && 'edit' in focus) {
+      const found = findAny(profileRef.current, focus.edit)
+      if (found) {
+        setWorkshopOpen(false)
+        setTab('themes')
+        setEditing({ theme: found.theme, isNew: found.suggested, suggested: found.suggested })
+        setEditorKey((k) => k + 1)
+      }
+    } else if (focus) {
+      showList(focus.view)
+    } else if (open && result.changed.includes(open.theme.id)) {
+      syncEditor(profileRef.current)
+    } else if (result.changed.length && (open || workshopOpen || tab !== 'themes')) {
+      // Le changement doit se voir : retour à la liste.
+      showList()
+    }
+  }
+
+  const undoAgentChange = (): string | null => {
+    const previous = undoStack.current.pop()
+    if (!previous) return null
+    const saved = saveProfile(previous)
+    profileRef.current = saved
+    setProfile(saved)
+    syncEditor(saved)
+    setFlashIds([])
+    setSnackbar('Modification de l’assistant annulée')
+    setUndoable(false)
+    return 'C’est annulé : votre profil est revenu à l’état précédent.'
+  }
+
+  const screen: ProfileScreen = {
+    view: workshopOpen ? 'workshop' : editing ? 'editor' : tab === 'expertises' ? 'expertises'
+      : profile.themes.length === 0 && suggestions.length > 0 ? 'welcome' : view === 'graph' ? 'graph' : 'list',
+    openThemeId: editing?.theme.id,
+  }
+  const agentHandlers = useRef({ apply: applyAgentResult, undo: undoAgentChange, screen })
+  agentHandlers.current = { apply: applyAgentResult, undo: undoAgentChange, screen }
+
+  // Sur son propre profil, la page se branche sur l'assistant de recherche.
+  useEffect(() => {
+    if (!mounted || scope !== 'own') return undefined
+    return registerAgent(createProfileAgent({
+      getProfile: () => profileRef.current,
+      getScreen: () => agentHandlers.current.screen,
+      apply: (result) => agentHandlers.current.apply(result),
+      undo: () => agentHandlers.current.undo(),
+    }))
+  }, [mounted, scope, registerAgent])
 
   const deleteTheme = (id: string) => {
     const { [id]: _removed, ...positions } = profile.positions ?? {}
@@ -221,7 +350,6 @@ export default function ExpertiseV2Page() {
 
   const themeCount = profile.themes.length
   const publicCount = profile.themes.filter((t) => t.visibility === 'public' && t.status === 'validated').length
-  const firstName = ownName.trim().split(/\s+/)[0]
 
   const viewToggle = (
     <ToggleButtonGroup
@@ -341,6 +469,7 @@ export default function ExpertiseV2Page() {
           <ThemeProposalsWorkshop profile={profile} onBack={() => setWorkshopOpen(false)} onApply={applyWorkshop} />
         ) : editing ? (
           <ThemeEditor
+            key={`${editing.theme.id}-${editorKey}`}
             theme={editing.theme}
             isNew={editing.isNew}
             suggested={editing.suggested}
@@ -367,6 +496,8 @@ export default function ExpertiseV2Page() {
                 onDismiss={(id) => commit({ ...current, suggestions: suggestions.filter((s) => s.theme.id !== id) })}
                 onStartFromScratch={() => commit({ ...current, suggestions: [] })}
                 onRefine={refineSuggestions}
+                onOpenAssistant={openAssistant}
+                highlightIds={flashIds}
               />
             )}
             {/* Tant qu'il reste des suggestions, un profil vide n'affiche qu'elles. */}
@@ -377,6 +508,7 @@ export default function ExpertiseV2Page() {
                 onAdd={() => setEditing({ theme: blankTheme(), isNew: true })}
                 onPropose={() => setWorkshopOpen(true)}
                 endActions={viewToggle}
+                highlightIds={flashIds}
               />
             ) : (
               <>
@@ -404,9 +536,19 @@ export default function ExpertiseV2Page() {
         )}
       </Box>}
 
-      <Snackbar open={Boolean(snackbar)} autoHideDuration={3500} onClose={() => setSnackbar('')}
+      <Snackbar open={Boolean(snackbar)} autoHideDuration={undoable ? 6000 : 3500}
+        onClose={() => { setSnackbar(''); setUndoable(false) }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity="success" onClose={() => setSnackbar('')} sx={{ width: '100%' }}>{snackbar}</Alert>
+        <Alert
+          severity="success"
+          onClose={() => { setSnackbar(''); setUndoable(false) }}
+          action={undoable ? (
+            <Button color="inherit" size="small" onClick={() => undoAgentChange()}>Annuler</Button>
+          ) : undefined}
+          sx={{ width: '100%' }}
+        >
+          {snackbar}
+        </Alert>
       </Snackbar>
     </Box>
   )

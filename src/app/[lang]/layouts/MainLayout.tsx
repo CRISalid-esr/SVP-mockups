@@ -6,6 +6,7 @@ import { PerspectiveBanner, PerspectivePicker } from 'src/app/[lang]/components/
 import { OnboardingTour, useOnboarding } from 'src/app/[lang]/components/Onboarding'
 import PromptDrawer from 'src/app/[lang]/components/PromptDrawer/PromptDrawer'
 import ChatWidget from 'src/app/[lang]/components/ChatWidget/ChatWidget'
+import { CHAT_DOCK_WIDTH, usePageAgent } from 'src/app/[lang]/components/ChatWidget/pageAgent'
 import { useTheme } from '@mui/material/styles'
 import { Box, useMediaQuery } from '@mui/system'
 import { useEffect, useState } from 'react'
@@ -43,6 +44,9 @@ const MainLayout = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     if (tourActive && !isMobile) setOpen(true)
   }, [tourActive, isMobile])
+
+  // Assistant ancré à droite quand la page lui est branchée : le contenu lui laisse la place.
+  const chatDocked = usePageAgent((state) => state.open && Boolean(state.agent)) && !isMobile
 
   const handleToggleDrawer = () => {
     setOpen((prev) => !prev)
@@ -120,8 +124,9 @@ const MainLayout = ({ children }: { children: React.ReactNode }) => {
               minWidth: 0,
               padding: !isMobile ? '40px' : '24px 16px',
               marginLeft: isMobile ? 0 : `${open ? SIDEBAR_WIDTH : SIDEBAR_COLLAPSED_WIDTH}px`,
+              marginRight: chatDocked ? `${CHAT_DOCK_WIDTH}px` : 0,
               marginTop: `${isMobile ? TOPBAR_HEIGHT_MOBILE : TOPBAR_HEIGHT}px`,
-              transition: 'margin-left 0.15s ease',
+              transition: 'margin-left 0.15s ease, margin-right 0.15s ease',
               overflowY: 'auto', // Allow scrolling if content overflows
               position: 'relative', // Ensure main is properly positioned
             }}

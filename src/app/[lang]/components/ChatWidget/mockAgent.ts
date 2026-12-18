@@ -1,5 +1,6 @@
-import type { ChatAdapter, ChatMessageChunk } from '@mui/x-chat-headless'
+import type { ChatAdapter, ChatMessage, ChatMessageChunk } from '@mui/x-chat-headless'
 import removeAccents from 'remove-accents'
+import { AgentOutput, AgentStep, PageAgent, usePageAgent } from './pageAgent'
 
 /**
  * Adaptateur mock du CRISalid Graph Agent (https://github.com/CRISalid-esr/crisalid-agents).
@@ -240,6 +241,117 @@ function createMockStream(
   })
 }
 
+// ─── Assistant branché sur une page ──────────────────────────────────────────
+// La page fournit le contexte et les actions (voir pageAgent.ts). Chaque
+// réponse commence par la lecture de l'écran, puis enchaîne les étapes : texte
+// streamé, actions exécutées par la page, ou actions soumises à l'accord de la
+// personne (boutons Appliquer / Ne pas appliquer dans le chat).
+
+/** Accords attendus, par identifiant d'appel d'outil. */
+const pendingApprovals = new Map<string, (approved: boolean) => void>()
+
+function waitForApproval(toolCallId: string, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve(false)
+    const done = (approved: boolean) => {
+      pendingApprovals.delete(toolCallId)
+      signal.removeEventListener('abort', onAbort)
+      resolve(approved)
+    }
+    const onAbort = () => done(false)
+    signal.addEventListener('abort', onAbort)
+    pendingApprovals.set(toolCallId, done)
+  })
+}
+
+function createPageAgentStream(
+  agent: PageAgent,
+  steps: AgentStep[],
+  signal: AbortSignal,
+): ReadableStream<ChatMessageChunk> {
+  const messageId = `assistant-${Date.now()}`
+
+  return new ReadableStream<ChatMessageChunk>({
+    async start(controller) {
+      const push = (chunk: ChatMessageChunk) => controller.enqueue(chunk)
+      const outputs: AgentOutput[] = []
+      let toolIndex = 0
+      let textIndex = 0
+
+      const streamText = async (text: string) => {
+        const id = `${messageId}-text-${textIndex++}`
+        push({ type: 'text-start', id })
+        for (const word of text.match(/\S+\s*/g) ?? [text]) {
+          if (signal.aborted) break
+          push({ type: 'text-delta', id, delta: word })
+          await wait(14)
+        }
+        push({ type: 'text-end', id })
+      }
+
+      const callTool = async (name: string, input: Record<string, unknown>, confirm = false) => {
+        const toolCallId = `${messageId}-tool-${toolIndex++}`
+        push({ type: 'tool-input-start', toolCallId, toolName: name })
+        await wait(250)
+        if (signal.aborted) return
+        push({ type: 'tool-input-available', toolCallId, toolName: name, input })
+        if (confirm) {
+          push({ type: 'tool-approval-request', toolCallId, toolName: name, input })
+          const approved = await waitForApproval(toolCallId, signal)
+          if (!approved) {
+            push({ type: 'tool-output-denied', toolCallId, reason: 'Non appliqué' })
+            outputs.push({ name, denied: true })
+            return
+          }
+        }
+        await wait(350)
+        if (signal.aborted) return
+        try {
+          // La lecture de l'écran rend le contexte que la page joint à chaque message.
+          const handler = name === 'read_page' ? () => agent.getContext() : agent.tools[name]
+          if (!handler) throw new Error(`Action inconnue de la page : ${name}`)
+          const output = await handler(input)
+          push({ type: 'tool-output-available', toolCallId, output: output as never })
+          outputs.push({ name, output })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          push({ type: 'tool-output-error', toolCallId, errorText: message })
+          outputs.push({ name, error: message })
+        }
+      }
+
+      try {
+        push({ type: 'start', messageId })
+        // Le contexte de l'écran accompagne chaque message.
+        await callTool('read_page', { page: agent.id })
+        for (const step of steps) {
+          if (signal.aborted) break
+          if (step.type === 'text') {
+            await streamText(typeof step.text === 'function' ? step.text(outputs) : step.text)
+          } else {
+            await callTool(step.name, step.input, step.confirm)
+          }
+        }
+        push(signal.aborted ? { type: 'abort', messageId } : { type: 'finish', messageId })
+        controller.close()
+      } catch (error) {
+        controller.error(error)
+      }
+    },
+  })
+}
+
+/** Message de l'assistant à l'initiative de la page (accueil d'un nouveau profil). */
+export function announcementMessage(id: string, text: string): ChatMessage {
+  return {
+    id,
+    role: 'assistant',
+    parts: [{ type: 'text', text }],
+    createdAt: new Date().toISOString(),
+    status: 'sent',
+  }
+}
+
 export function createCrisalidMockAdapter(): ChatAdapter {
   return {
     async sendMessage({ message, signal }) {
@@ -248,7 +360,29 @@ export function createCrisalidMockAdapter(): ChatAdapter {
         .join(' ')
       // Latence réseau simulée avant l'ouverture du stream
       await wait(400)
+      const agent = usePageAgent.getState().agent
+      if (agent) {
+        const steps = agent.plan(question)
+        if (steps) return createPageAgentStream(agent, steps, signal)
+        // Hors de la page : questions générales sur le graphe, sinon l'aide de la page.
+        const scenario = pickScenario(question)
+        if (scenario !== FALLBACK_SCENARIO) return createMockStream(scenario, signal)
+        return createPageAgentStream(agent, [{ type: 'text', text: agent.help }], signal)
+      }
       return createMockStream(pickScenario(question), signal)
+    },
+    async addToolApprovalResponse({ id, approved }) {
+      pendingApprovals.get(id)?.(approved)
+    },
+    subscribe({ onEvent }) {
+      // Messages que la page fait dire à l'assistant.
+      const flush = () => {
+        for (const { id, text } of usePageAgent.getState().takeAnnouncements()) {
+          onEvent({ type: 'message-added', message: announcementMessage(id, text) })
+        }
+      }
+      flush()
+      return usePageAgent.subscribe(flush)
     },
   }
 }

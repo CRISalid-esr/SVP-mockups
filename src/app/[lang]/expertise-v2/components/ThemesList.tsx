@@ -25,6 +25,8 @@ interface Props {
   onPropose: () => void
   /** Commandes au bout de la barre de filtres : le choix Liste / Graphe. */
   endActions?: ReactNode
+  /** Thèmes que l'assistant vient de modifier. */
+  highlightIds?: string[]
 }
 
 /** Tri : thèmes validés d'abord (en cours puis par date de début décroissante), brouillons à la fin. */
@@ -137,7 +139,7 @@ const COLUMNS: MRT_ColumnDef<ResearchTheme>[] = [
   },
 ]
 
-export default function ThemesList({ profile, onEdit, onAdd, onPropose, endActions }: Props) {
+export default function ThemesList({ profile, onEdit, onAdd, onPropose, endActions, highlightIds = [] }: Props) {
   const lang = Lingui.i18n.locale as ExtendedLanguageCode
   const [columnFilters, setColumnFilters] = useState<MRT_ColumnFiltersState>([])
   const [search, setSearch] = useState('')
@@ -186,7 +188,14 @@ export default function ThemesList({ profile, onEdit, onAdd, onPropose, endActio
       enableBottomToolbar={false}
       muiTableBodyRowProps={({ row }) => ({
         onClick: () => onEdit(row.original.id),
-        sx: { cursor: 'pointer' },
+        'data-highlighted': highlightIds.includes(row.original.id) || undefined,
+        sx: {
+          cursor: 'pointer',
+          '& td': {
+            transition: 'background-color 0.6s ease',
+            ...(highlightIds.includes(row.original.id) ? { bgcolor: 'action.selected' } : {}),
+          },
+        },
       })}
       renderEmptyRowsFallback={() => (
         <Typography color='text.secondary' sx={{ p: 4, textAlign: 'center' }}>

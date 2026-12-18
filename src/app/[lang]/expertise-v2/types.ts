@@ -570,7 +570,7 @@ export const EMPTY_PROFILE: ResearchProfile = {
 // Un profil vide est accueilli par des thèmes préparés d'après les publications.
 // La maquette reprend ceux du profil de démonstration.
 
-const MERGE_SEPARATOR = '+'
+export const MERGE_SEPARATOR = '+'
 const MERGED_LABELS: Record<string, string> = {
   [`t1${MERGE_SEPARATOR}t3`]: 'Habitat inclusif, vieillissement et territoires',
 }
@@ -632,6 +632,38 @@ function union<T>(a: T[], b: T[], key: (item: T) => string): T[] {
   return [...a, ...b.filter((item) => !a.some((existing) => key(existing) === key(item)))]
 }
 
+/** Regroupe deux thèmes en un seul : période élargie, publications, mots-clés et repères réunis. */
+export function mergeThemes(a: ResearchTheme, b: ResearchTheme, label?: string): ResearchTheme {
+  const id = `${a.id}${MERGE_SEPARATOR}${b.id}`
+  return {
+    ...a,
+    id,
+    label: label?.trim() || MERGED_LABELS[id] || `${a.label} · ${b.label}`,
+    description: [a.description, b.description].filter(Boolean).join('\n\n'),
+    yearFrom: a.yearFrom == null ? b.yearFrom : b.yearFrom == null ? a.yearFrom : Math.min(a.yearFrom, b.yearFrom),
+    yearTo: a.yearTo == null || b.yearTo == null ? null : Math.max(a.yearTo, b.yearTo),
+    studiedPeriods: union(a.studiedPeriods, b.studiedPeriods, (p) => p.label),
+    publicationIds: union(a.publicationIds ?? [], b.publicationIds ?? [], (p) => p),
+    keywords: union(a.keywords, b.keywords, (k) => k.label),
+    places: union(a.places, b.places, (r) => r.label),
+    persons: union(a.persons, b.persons, (r) => r.label),
+    organizations: union(a.organizations, b.organizations, (r) => r.label),
+    variants: {},
+  }
+}
+
+/** Regroupe deux suggestions désignées ; le thème regroupé prend la place de la première. */
+export function mergeSuggestions(suggestions: ThemeSuggestion[], firstId: string, secondId: string, label?: string): ThemeSuggestion[] {
+  const first = suggestions.find((s) => s.theme.id === firstId)
+  const second = suggestions.find((s) => s.theme.id === secondId)
+  if (!first || !second || first === second) return suggestions
+  const merged: ThemeSuggestion = {
+    mergedFrom: [first.theme.label, second.theme.label],
+    theme: mergeThemes(first.theme, second.theme, label),
+  }
+  return suggestions.flatMap((s) => (s === first ? [merged] : s === second ? [] : [s]))
+}
+
 /**
  * Consigne « regrouper les thèmes proches » : fusionne deux suggestions.
  * Renvoie null s'il n'en reste pas deux à regrouper.
@@ -641,26 +673,5 @@ export function mergeClosestSuggestions(suggestions: ThemeSuggestion[]): ThemeSu
   if (single.length < 2) return null
   const preferred = ['t1', 't3'].map((id) => single.find((s) => s.theme.id === id))
   const [first, second] = preferred[0] && preferred[1] ? [preferred[0], preferred[1]] : single
-  const a = first.theme
-  const b = second.theme
-  const id = `${a.id}${MERGE_SEPARATOR}${b.id}`
-  const merged: ThemeSuggestion = {
-    mergedFrom: [a.label, b.label],
-    theme: {
-      ...a,
-      id,
-      label: MERGED_LABELS[id] ?? `${a.label} · ${b.label}`,
-      description: [a.description, b.description].filter(Boolean).join('\n\n'),
-      yearFrom: a.yearFrom == null ? b.yearFrom : b.yearFrom == null ? a.yearFrom : Math.min(a.yearFrom, b.yearFrom),
-      yearTo: a.yearTo == null || b.yearTo == null ? null : Math.max(a.yearTo, b.yearTo),
-      studiedPeriods: union(a.studiedPeriods, b.studiedPeriods, (p) => p.label),
-      publicationIds: union(a.publicationIds ?? [], b.publicationIds ?? [], (p) => p),
-      keywords: union(a.keywords, b.keywords, (k) => k.label),
-      places: union(a.places, b.places, (r) => r.label),
-      persons: union(a.persons, b.persons, (r) => r.label),
-      organizations: union(a.organizations, b.organizations, (r) => r.label),
-      variants: {},
-    },
-  }
-  return suggestions.flatMap((s) => (s === first ? [merged] : s === second ? [] : [s]))
+  return mergeSuggestions(suggestions, first.theme.id, second.theme.id)
 }

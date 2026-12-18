@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { usePerspectiveUi } from '@/app/[lang]/components/Perspective/perspectiveUiStore'
+import { AgentOutput, usePageAgent } from '@/app/[lang]/components/ChatWidget/pageAgent'
 import ExpertiseV2Page from './page'
 
 jest.mock('next/dynamic', () => () => {
@@ -61,10 +62,38 @@ const themeButton = (name: RegExp) => screen.getByRole('button', { name })
 const themeRow = (name: RegExp) => themeButton(name).closest('tr') as HTMLElement
 const openSection = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
+/**
+ * Joue une demande comme le ferait le chat : le plan de l'assistant, puis ses
+ * actions exécutées par la page (accord donné quand il est demandé). Renvoie
+ * le texte de la réponse.
+ */
+function askAssistant(message: string): string {
+  const agent = usePageAgent.getState().agent
+  if (!agent) throw new Error('Aucune page branchée sur l’assistant')
+  const steps = agent.plan(message) ?? [{ type: 'text' as const, text: agent.help }]
+  const outputs: AgentOutput[] = []
+  const texts: string[] = []
+  for (const step of steps) {
+    if (step.type === 'text') {
+      texts.push(typeof step.text === 'function' ? step.text(outputs) : step.text)
+      continue
+    }
+    act(() => {
+      try {
+        outputs.push({ name: step.name, output: agent.tools[step.name](step.input) })
+      } catch (error) {
+        outputs.push({ name: step.name, error: (error as Error).message })
+      }
+    })
+  }
+  return texts.join('\n')
+}
+
 describe('ExpertiseV2Page', () => {
   beforeEach(() => {
     localStorage.clear()
     mockUser = OWN
+    usePageAgent.setState({ agent: null, open: false, announcements: [] })
   })
 
   it('affiche la liste des thèmes du profil de démo avec période, diffusion et statut', () => {
@@ -479,5 +508,76 @@ describe('ExpertiseV2Page', () => {
     expect(screen.getByLabelText(/Intitulé du thème/)).toHaveValue('')
     expect(screen.getByLabelText('Description')).toHaveValue('')
     expect(screen.queryByText('Suggéré')).not.toBeInTheDocument()
+  })
+  describe('piloté par l’assistant de recherche', () => {
+    it('se branche sur l’assistant pour son propre profil seulement', () => {
+      const { unmount } = render(<ExpertiseV2Page />)
+      expect(usePageAgent.getState().agent?.title).toBe('Profil recherche')
+      unmount()
+      expect(usePageAgent.getState().agent).toBeNull()
+
+      mockUser = COLLEAGUE
+      render(<ExpertiseV2Page />)
+      expect(usePageAgent.getState().agent).toBeNull()
+    })
+
+    it('présente les thèmes proposés d’un nouveau profil dans le chat', () => {
+      newProfile()
+      const { open, announcements } = usePageAgent.getState()
+      expect(open).toBe(true)
+      expect(announcements).toHaveLength(1)
+      expect(announcements[0].text).toMatch(/Bonjour Jean/)
+      expect(announcements[0].text).toMatch(/\*\*5 thèmes de recherche\*\*/)
+      expect(announcements[0].text).toMatch(/Mobilités résidentielles des retraités/)
+    })
+
+    it('regroupe, date et annule depuis le chat : l’écran suit', () => {
+      newProfile()
+
+      expect(askAssistant('Regroupe le 1er et le 3e')).toMatch(/J’ai regroupé/)
+      expect(screen.getByText('Thèmes proposés (4)')).toBeInTheDocument()
+      expect(screen.getByText('Regroupé')).toBeInTheDocument()
+      expect(screen.getByText('Habitat inclusif, vieillissement et territoires').closest('[data-highlighted]')).not.toBeNull()
+
+      expect(askAssistant('Le thème sur les retraités s’est terminé en 2016')).toMatch(/2009 → 2016/)
+      expect(screen.getByText(/^2009 → 2016/)).toBeInTheDocument()
+      expect(screen.getByText('L’assistant a modifié votre profil')).toBeInTheDocument()
+
+      // Annuler depuis le bandeau, puis depuis le chat : les modifications s'effacent dans l'ordre inverse
+      fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+      expect(screen.getByText(/^2009 → 2014/)).toBeInTheDocument()
+      expect(askAssistant('Annule')).toMatch(/C’est annulé/)
+      expect(screen.getByText('Thèmes proposés (5)')).toBeInTheDocument()
+      expect(askAssistant('Annule')).toMatch(/rien modifié qui puisse être annulé/)
+
+      expect(askAssistant('Accepte tout')).toMatch(/5 thèmes ajoutés/)
+      expect(screen.queryByText(/Thèmes proposés/)).not.toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: /Modifier le thème/ })).toHaveLength(5)
+    })
+
+    it('ouvre un thème, en complète la fiche et ne le supprime pas', () => {
+      render(<ExpertiseV2Page />)
+
+      askAssistant('Ouvre le thème sur le climat')
+      const description = () => (screen.getByLabelText('Description') as HTMLTextAreaElement).value
+      expect(description()).toBe('')
+      expect(askAssistant('Rédige une description pour ce thème')).toMatch(/Nouvelle description/)
+      // La fiche ouverte repart de la version modifiée par l'assistant
+      expect(description()).not.toBe('')
+
+      expect(askAssistant('Ajoute le mot-clé « Îlot de chaleur urbain » à ce thème')).toMatch(/Wikidata/)
+      const stored = JSON.parse(localStorage.getItem('research-profile-v2-default') as string)
+      expect(stored.themes.find((t: { id: string }) => t.id === 't5').keywords.map((k: { label: string }) => k.label))
+        .toContain('Îlot de chaleur urbain')
+
+      expect(askAssistant('Supprime le thème sur les retraités')).toMatch(/je ne supprime pas un thème moi-même/)
+      expect(screen.getByDisplayValue('Mobilités résidentielles des retraités')).toBeInTheDocument()
+      expect(JSON.parse(localStorage.getItem('research-profile-v2-default') as string).themes).toHaveLength(5)
+    })
+
+    it('rapporte dans le chat une demande refusée par la page', () => {
+      render(<ExpertiseV2Page />)
+      expect(askAssistant('Le thème sur les retraités s’est terminé en 2001')).toMatch(/Je n’ai pas pu le faire : La fin \(2001\) précède le début \(2009\)/)
+    })
   })
 })

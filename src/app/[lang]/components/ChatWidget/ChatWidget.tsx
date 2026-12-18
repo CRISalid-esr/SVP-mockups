@@ -5,6 +5,7 @@ import { HelpLink } from '@/app/[lang]/components/HelpLink'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import CloseIcon from '@mui/icons-material/Close'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
+import LinkIcon from '@mui/icons-material/Link'
 import {
   Avatar,
   Box,
@@ -13,6 +14,7 @@ import {
   Paper,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
 import {
   alpha,
@@ -23,7 +25,9 @@ import {
 import { ChatBox } from '@mui/x-chat'
 import type { ChatLocaleText, ChatMessage, ChatUser } from '@mui/x-chat-headless'
 import { useMemo, useState } from 'react'
+import { TOPBAR_HEIGHT } from '@/app/[lang]/layouts/shell'
 import { createCrisalidMockAdapter } from './mockAgent'
+import { CHAT_DOCK_WIDTH, usePageAgent } from './pageAgent'
 
 /**
  * Widget « Assistant de Recherche CRISalid » — bouton flottant en bas à droite,
@@ -32,6 +36,10 @@ import { createCrisalidMockAdapter } from './mockAgent'
  * Agent (appels d'outils sur le graphe + streaming). La conversation vit dans
  * le sessionStorage : conservée à la navigation, oubliée à la fermeture de
  * l'onglet.
+ *
+ * Une page peut se brancher sur l'assistant (pageAgent.ts) : le panneau se
+ * cale alors à droite de l'écran, sans le masquer, et l'assistant agit sur la
+ * page en appelant ses actions.
  */
 
 const STORAGE_KEY = 'crisalid-chat-messages'
@@ -70,13 +78,13 @@ const MEMBERS: ChatUser[] = [
 ]
 
 const TOOL_STATE_LABELS: Record<string, string> = {
-  'input-streaming': 'Interrogation du graphe…',
-  'input-available': 'Interrogation du graphe…',
-  'approval-requested': 'En attente de validation',
-  'approval-responded': 'Interrogation du graphe…',
+  'input-streaming': 'En cours…',
+  'input-available': 'En cours…',
+  'approval-requested': 'À confirmer',
+  'approval-responded': 'En cours…',
   'output-available': 'Terminé',
   'output-error': 'Échec',
-  'output-denied': 'Refusé',
+  'output-denied': 'Non appliqué',
 }
 
 const FR_LOCALE: Partial<ChatLocaleText> = {
@@ -86,8 +94,10 @@ const FR_LOCALE: Partial<ChatLocaleText> = {
   messageCopyButtonLabel: 'Copier',
   messageCopyCodeButtonLabel: 'Copier le code',
   messageCopiedCodeButtonLabel: 'Copié',
-  messageToolInputLabel: 'Requête au graphe',
+  messageToolInputLabel: 'Paramètres',
   messageToolOutputLabel: 'Résultat',
+  messageToolApproveButtonLabel: 'Appliquer',
+  messageToolDenyButtonLabel: 'Ne pas appliquer',
   threadNoMessagesLabel: 'Assistant de Recherche CRISalid',
   threadNoMessagesHelperText:
     'Posez vos questions sur la recherche à Nantes Université : publications, laboratoires, domaines d’expertise…',
@@ -110,15 +120,38 @@ function loadMessages(): ChatMessage[] {
   try {
     const parsed = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]')
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (message): message is ChatMessage =>
-        message &&
-        (message.role === 'user' || message.role === 'assistant') &&
-        Array.isArray(message.parts),
-    )
+    return parsed
+      .filter(
+        (message): message is ChatMessage =>
+          message &&
+          (message.role === 'user' || message.role === 'assistant') &&
+          Array.isArray(message.parts),
+      )
+      .map(closeInterruptedApprovals)
   } catch {
     return []
   }
+}
+
+/**
+ * Une demande d'accord restée sans réponse (page rechargée) ne peut plus
+ * aboutir : on la ferme plutôt que de laisser des boutons sans effet.
+ */
+function closeInterruptedApprovals(message: ChatMessage): ChatMessage {
+  const parts = message.parts.map((part) => {
+    if (part.type !== 'tool' && part.type !== 'dynamic-tool') return part
+    const { state } = part.toolInvocation
+    if (state !== 'approval-requested' && state !== 'approval-responded') return part
+    return {
+      ...part,
+      toolInvocation: {
+        ...part.toolInvocation,
+        state: 'output-denied' as const,
+        approval: { approved: false, reason: 'Interrompu' },
+      },
+    }
+  })
+  return { ...message, parts } as ChatMessage
 }
 
 function saveMessages(messages: ChatMessage[]) {
@@ -130,7 +163,9 @@ function saveMessages(messages: ChatMessage[]) {
 }
 
 export default function ChatWidget() {
-  const [open, setOpen] = useState(false)
+  const open = usePageAgent((state) => state.open)
+  const setOpen = usePageAgent((state) => state.setOpen)
+  const agent = usePageAgent((state) => state.agent)
   const [resetKey, setResetKey] = useState(0)
   const [initialMessages, setInitialMessages] =
     useState<ChatMessage[]>(loadMessages)
@@ -139,6 +174,20 @@ export default function ChatWidget() {
   const chatTheme = useMemo(
     () => withChatThemeCompat(outerTheme),
     [outerTheme],
+  )
+  const isMobile = useMediaQuery(outerTheme.breakpoints.down('md'))
+  // Branché sur une page : le panneau se cale à droite, la page reste visible.
+  const docked = Boolean(agent) && !isMobile
+  const localeText = useMemo<Partial<ChatLocaleText>>(
+    () =>
+      agent
+        ? {
+            ...FR_LOCALE,
+            composerInputPlaceholder: 'Votre demande…',
+            threadNoMessagesHelperText: agent.helperText,
+          }
+        : FR_LOCALE,
+    [agent],
   )
 
   const handleReset = () => {
@@ -169,21 +218,40 @@ export default function ChatWidget() {
 
   return (
     <Paper
-      elevation={8}
-      sx={{
-        position: 'fixed',
-        bottom: 24,
-        right: 24,
-        zIndex: 1350,
-        width: 400,
-        maxWidth: 'calc(100vw - 32px)',
-        height: 640,
-        maxHeight: 'calc(100vh - 96px)',
-        display: 'flex',
-        flexDirection: 'column',
-        borderRadius: 3,
-        overflow: 'hidden',
-      }}
+      component='aside'
+      aria-label='Assistant de Recherche CRISalid'
+      elevation={docked ? 0 : 8}
+      sx={
+        docked
+          ? {
+              position: 'fixed',
+              top: TOPBAR_HEIGHT,
+              right: 0,
+              bottom: 0,
+              zIndex: 1050,
+              width: CHAT_DOCK_WIDTH,
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: 0,
+              borderLeft: 1,
+              borderColor: 'divider',
+              overflow: 'hidden',
+            }
+          : {
+              position: 'fixed',
+              bottom: 24,
+              right: 24,
+              zIndex: 1350,
+              width: 400,
+              maxWidth: 'calc(100vw - 32px)',
+              height: 640,
+              maxHeight: 'calc(100vh - 96px)',
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: 3,
+              overflow: 'hidden',
+            }
+      }
     >
       {/* Entête */}
       <Box
@@ -206,9 +274,20 @@ export default function ChatWidget() {
           <Typography variant='subtitle2' sx={{ fontWeight: 700, lineHeight: 1.2 }}>
             Assistant de Recherche CRISalid
           </Typography>
-          <Typography variant='caption' noWrap sx={{ display: 'block', opacity: 0.85 }}>
-            {`Publications, laboratoires, domaines d'expertise…`}
-          </Typography>
+          {agent ? (
+            <Typography
+              variant='caption'
+              noWrap
+              sx={{ display: 'flex', alignItems: 'center', gap: 0.5, opacity: 0.9 }}
+            >
+              <LinkIcon sx={{ fontSize: 14 }} aria-hidden />
+              {`Agit sur la page « ${agent.title} »`}
+            </Typography>
+          ) : (
+            <Typography variant='caption' noWrap sx={{ display: 'block', opacity: 0.85 }}>
+              {`Publications, laboratoires, domaines d'expertise…`}
+            </Typography>
+          )}
         </Box>
         <HelpLink topic='assistant' sx={{ color: 'inherit' }} />
         <Tooltip title='Nouvelle conversation'>
@@ -235,9 +314,9 @@ export default function ChatWidget() {
           members={MEMBERS}
           initialMessages={initialMessages}
           onMessagesChange={saveMessages}
-          suggestions={SUGGESTIONS}
+          suggestions={agent?.suggestions ?? SUGGESTIONS}
           suggestionsAutoSubmit
-          localeText={FR_LOCALE}
+          localeText={localeText}
           density='compact'
           features={{
             conversationHeader: false,
@@ -254,7 +333,9 @@ export default function ChatWidget() {
         align='center'
         sx={{ py: 0.5, color: 'text.secondary', bgcolor: 'action.hover' }}
       >
-        Maquette — réponses simulées
+        {agent
+          ? 'Maquette — réponses simulées, actions réelles sur la page'
+          : 'Maquette — réponses simulées'}
       </Typography>
     </Paper>
   )

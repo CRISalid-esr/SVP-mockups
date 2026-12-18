@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, Box, Button, Card, Chip, CircularProgress, TextField, Typography } from '@mui/material'
-import { AutoAwesome } from '@mui/icons-material'
+import { AutoAwesome, ForumOutlined } from '@mui/icons-material'
 import { ThemeSuggestion, formatPeriod } from '../types'
 
 interface Props {
@@ -16,6 +16,10 @@ interface Props {
   onStartFromScratch: () => void
   /** Applique une consigne ; renvoie les intitulés regroupés, ou null si rien n'a changé. */
   onRefine: (instruction: string) => string[] | null
+  /** Ouvre l'assistant de recherche, qui agit sur ces propositions. */
+  onOpenAssistant?: () => void
+  /** Propositions que l'assistant vient de modifier. */
+  highlightIds?: string[]
 }
 
 const REFINE_DELAY = 1200
@@ -24,7 +28,8 @@ type Outcome = { instruction: string; merged: string[] | null }
 
 /** Accueil d'un profil vide : des thèmes préparés par l'IA, à accepter, retoucher ou écarter. */
 export default function SuggestedProfile({
-  firstName, suggestions, onAccept, onAcceptAll, onEdit, onDismiss, onStartFromScratch, onRefine,
+  firstName, suggestions, onAccept, onAcceptAll, onEdit, onDismiss, onStartFromScratch, onRefine, onOpenAssistant,
+  highlightIds = [],
 }: Props) {
   const [instruction, setInstruction] = useState('')
   const [refining, setRefining] = useState(false)
@@ -84,7 +89,15 @@ export default function SuggestedProfile({
             theme.keywords.length ? `${theme.keywords.length} mot${theme.keywords.length > 1 ? 's' : ''}-clé${theme.keywords.length > 1 ? 's' : ''}` : null,
           ].filter(Boolean).join(' · ')
           return (
-            <Box key={theme.id} sx={{ py: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+            <Box
+              key={theme.id}
+              data-highlighted={highlightIds.includes(theme.id) || undefined}
+              sx={{
+                py: 2, px: 1, mx: -1, borderTop: '1px solid', borderColor: 'divider', borderRadius: 1,
+                transition: 'background-color 0.6s ease',
+                bgcolor: highlightIds.includes(theme.id) ? 'action.selected' : 'transparent',
+              }}
+            >
               <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                 <Typography variant="body1" fontWeight={600} sx={{ flex: 1, minWidth: 0 }}>{theme.label}</Typography>
                 <Chip size="small" color={mergedFrom ? 'primary' : 'warning'} variant="outlined" label={mergedFrom ? 'Regroupé' : 'Suggéré'} />
@@ -135,6 +148,16 @@ export default function SuggestedProfile({
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
         Maquette : quelle que soit la consigne, les deux thèmes les plus proches sont regroupés.
       </Typography>
+      {onOpenAssistant && (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1.5 }}>
+          <Button variant="text" startIcon={<ForumOutlined />} onClick={onOpenAssistant}>
+            Affiner avec l’assistant
+          </Button>
+          <Typography variant="body2" color="text.secondary">
+            Regrouper, renommer, dater, trouver des mots-clés : vos demandes s’appliquent à la page.
+          </Typography>
+        </Box>
+      )}
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1, mt: 2.5 }}>
         <Button variant="contained" onClick={onAcceptAll}>Tout accepter</Button>
